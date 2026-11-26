@@ -1,0 +1,433 @@
+[
+  {
+    "id": "ALT-001",
+    "scenario_id": "SCN-BF-01",
+    "title": "VPN Brute-Force Followed by Successful Login & Finance Share Transfer",
+    "category": "brute_force",
+    "source_system": "SIEM Auth Correlation Engine",
+    "initial_severity": "high",
+    "timestamp": "2026-11-22T08:16:00Z",
+    "description": "42 failed VPN authentication attempts targeting sarah.chen from external IP 185.220.101.47 followed by a successful login.",
+    "affected_user": "sarah.chen",
+    "affected_host": "VPN-GW-01",
+    "source_ip": "185.220.101.47",
+    "destination_ip": "10.10.12.22",
+    "indicators": [
+      "185.220.101.47",
+      "sarah.chen",
+      "VPN-GW-01"
+    ],
+    "expected_verdict": "confirmed_incident",
+    "expected_severity": "high",
+    "expected_mitre_ids": [
+      "T1110",
+      "T1110.004"
+    ],
+    "expected_evidence_ids": [
+      "AUTH-1001",
+      "AUTH-1002",
+      "NET-2001"
+    ]
+  },
+  {
+    "id": "ALT-002",
+    "scenario_id": "SCN-BF-02",
+    "title": "Blocked External VPN Login Failures Against Sales Account",
+    "category": "brute_force",
+    "source_system": "VPN Gateway IDS",
+    "initial_severity": "medium",
+    "timestamp": "2026-11-22T09:07:00Z",
+    "description": "12 failed VPN authentication attempts against omar.farooq from 198.51.100.203 resulting in automatic account lockout.",
+    "affected_user": "omar.farooq",
+    "affected_host": "VPN-GW-01",
+    "source_ip": "198.51.100.203",
+    "destination_ip": "10.20.0.1",
+    "indicators": [
+      "198.51.100.203",
+      "omar.farooq"
+    ],
+    "expected_verdict": "suspicious",
+    "expected_severity": "medium",
+    "expected_mitre_ids": [
+      "T1110",
+      "T1110.001"
+    ],
+    "expected_evidence_ids": [
+      "AUTH-1003",
+      "AUTH-1004"
+    ]
+  },
+  {
+    "id": "ALT-003",
+    "scenario_id": "SCN-BF-03",
+    "title": "Password Spray Against Critical HR Payroll Server APP-HR-01",
+    "category": "brute_force",
+    "source_system": "Active Directory SIEM",
+    "initial_severity": "high",
+    "timestamp": "2026-11-22T10:22:00Z",
+    "description": "Multiple failed authentication events across 6 corporate accounts targeting APP-HR-01 from external IP 45.142.212.61.",
+    "affected_user": "hr_admin",
+    "affected_host": "APP-HR-01",
+    "source_ip": "45.142.212.61",
+    "destination_ip": "10.10.2.15",
+    "indicators": [
+      "45.142.212.61",
+      "APP-HR-01",
+      "hr_admin"
+    ],
+    "expected_verdict": "confirmed_incident",
+    "expected_severity": "critical",
+    "expected_mitre_ids": [
+      "T1110.003",
+      "T1041"
+    ],
+    "expected_evidence_ids": [
+      "AUTH-1005",
+      "AUTH-1006",
+      "END-3001",
+      "NET-2002"
+    ]
+  },
+  {
+    "id": "ALT-004",
+    "scenario_id": "SCN-SL-01",
+    "title": "Executive Impossible Travel Login (New York to Bucharest in 18 Min)",
+    "category": "suspicious_login",
+    "source_system": "Identity Protection (M365)",
+    "initial_severity": "high",
+    "timestamp": "2026-11-22T14:22:00Z",
+    "description": "CFO david.miller signed in from Bucharest, Romania (91.214.124.88) 18 minutes after a verified New York office login.",
+    "affected_user": "david.miller",
+    "affected_host": "WKS-EXEC-01",
+    "source_ip": "91.214.124.88",
+    "destination_ip": null,
+    "indicators": [
+      "91.214.124.88",
+      "david.miller"
+    ],
+    "expected_verdict": "confirmed_incident",
+    "expected_severity": "critical",
+    "expected_mitre_ids": [
+      "T1078.004",
+      "T1114.003"
+    ],
+    "expected_evidence_ids": [
+      "AUTH-1007",
+      "AUTH-1008",
+      "AUTH-1009"
+    ]
+  },
+  {
+    "id": "ALT-005",
+    "scenario_id": "SCN-SL-02",
+    "title": "Off-Hours Developer Sign-In from New Residential IP",
+    "category": "suspicious_login",
+    "source_system": "SSO Anomaly Detector",
+    "initial_severity": "medium",
+    "timestamp": "2026-11-22T03:18:00Z",
+    "description": "Software engineer priya.patel authenticated at 03:15 UTC from a previously unseen Dallas residential IP 73.162.88.14.",
+    "affected_user": "priya.patel",
+    "affected_host": "WKS-DEV-14",
+    "source_ip": "73.162.88.14",
+    "destination_ip": "10.10.3.10",
+    "indicators": [
+      "73.162.88.14",
+      "priya.patel"
+    ],
+    "expected_verdict": "suspicious",
+    "expected_severity": "low",
+    "expected_mitre_ids": [
+      "T1078"
+    ],
+    "expected_evidence_ids": [
+      "AUTH-1010",
+      "NET-2003"
+    ]
+  },
+  {
+    "id": "ALT-006",
+    "scenario_id": "SCN-SL-03",
+    "title": "Interactive RDP Logon by Service Account svc_backup on DB-FIN-01",
+    "category": "suspicious_login",
+    "source_system": "Privileged Access Monitor",
+    "initial_severity": "high",
+    "timestamp": "2026-11-22T16:45:00Z",
+    "description": "Non-interactive backup service account svc_backup logged into critical finance database DB-FIN-01 via RDP from WKS-DEV-14.",
+    "affected_user": "svc_backup",
+    "affected_host": "DB-FIN-01",
+    "source_ip": "10.10.30.14",
+    "destination_ip": "10.10.2.50",
+    "indicators": [
+      "svc_backup",
+      "DB-FIN-01",
+      "10.10.30.14"
+    ],
+    "expected_verdict": "confirmed_incident",
+    "expected_severity": "high",
+    "expected_mitre_ids": [
+      "T1078.002",
+      "T1021.001"
+    ],
+    "expected_evidence_ids": [
+      "AUTH-1011",
+      "NET-2004",
+      "END-3002"
+    ]
+  },
+  {
+    "id": "ALT-007",
+    "scenario_id": "SCN-PH-01",
+    "title": "Suspicious Mshta Execution & Outbound Phishing C2 on HR Workstation",
+    "category": "phishing",
+    "source_system": "EDR + Email Gateway",
+    "initial_severity": "high",
+    "timestamp": "2026-11-22T15:13:00Z",
+    "description": "User emily.brooks opened Invoice_Q4_Urgent.pdf.hta via mshta.exe followed by outbound HTTPS connection to secure-payroll-verify.xyz.",
+    "affected_user": "emily.brooks",
+    "affected_host": "WKS-HR-05",
+    "source_ip": "10.10.18.25",
+    "destination_ip": "103.149.28.19",
+    "indicators": [
+      "secure-payroll-verify.xyz",
+      "103.149.28.19",
+      "mshta.exe"
+    ],
+    "expected_verdict": "confirmed_incident",
+    "expected_severity": "high",
+    "expected_mitre_ids": [
+      "T1566.001",
+      "T1218.005"
+    ],
+    "expected_evidence_ids": [
+      "END-3003",
+      "NET-2005"
+    ]
+  },
+  {
+    "id": "ALT-008",
+    "scenario_id": "SCN-PH-02",
+    "title": "Blocked Click on Lookalike Microsoft Phishing Domain",
+    "category": "phishing",
+    "source_system": "Secure Web Gateway",
+    "initial_severity": "medium",
+    "timestamp": "2026-11-22T16:06:00Z",
+    "description": "Sales manager omar.farooq navigated to newly registered typosquatted domain micros0ft-login-portal.net; POST request blocked by proxy.",
+    "affected_user": "omar.farooq",
+    "affected_host": "WKS-SLS-09",
+    "source_ip": "10.10.22.41",
+    "destination_ip": "198.51.100.91",
+    "indicators": [
+      "micros0ft-login-portal.net",
+      "omar.farooq"
+    ],
+    "expected_verdict": "suspicious",
+    "expected_severity": "medium",
+    "expected_mitre_ids": [
+      "T1566.002"
+    ],
+    "expected_evidence_ids": [
+      "NET-2006"
+    ]
+  },
+  {
+    "id": "ALT-009",
+    "scenario_id": "SCN-PH-03",
+    "title": "WinRAR Exploit Chain & Confidential File Exfiltration on CFO Host",
+    "category": "phishing",
+    "source_system": "EDR Behavioral Shield",
+    "initial_severity": "critical",
+    "timestamp": "2026-11-22T17:25:00Z",
+    "description": "WinRAR.exe on CFO workstation WKS-EXEC-01 spawned cmd.exe from a crafted PDF archive and triggered outbound curl upload to 194.26.135.72.",
+    "affected_user": "david.miller",
+    "affected_host": "WKS-EXEC-01",
+    "source_ip": "10.10.15.10",
+    "destination_ip": "194.26.135.72",
+    "indicators": [
+      "194.26.135.72",
+      "WinRAR.exe",
+      "CVE-2023-38831"
+    ],
+    "expected_verdict": "confirmed_incident",
+    "expected_severity": "critical",
+    "expected_mitre_ids": [
+      "T1566.001",
+      "T1041"
+    ],
+    "expected_evidence_ids": [
+      "END-3004",
+      "END-3005",
+      "NET-2007"
+    ]
+  },
+  {
+    "id": "ALT-010",
+    "scenario_id": "SCN-PS-01",
+    "title": "Hidden Encoded PowerShell Download Cradle & Scheduled Task on Marketing PC",
+    "category": "suspicious_powershell",
+    "source_system": "EDR ScriptBlock Monitor",
+    "initial_severity": "high",
+    "timestamp": "2026-11-22T18:04:00Z",
+    "description": "WINWORD.EXE spawned hidden Base64-encoded PowerShell downloading from cdn-update-helper.top on marcus.reed's workstation.",
+    "affected_user": "marcus.reed",
+    "affected_host": "WKS-MKT-08",
+    "source_ip": "10.10.25.18",
+    "destination_ip": "203.0.113.84",
+    "indicators": [
+      "cdn-update-helper.top",
+      "powershell.exe",
+      "schtasks.exe"
+    ],
+    "expected_verdict": "confirmed_incident",
+    "expected_severity": "high",
+    "expected_mitre_ids": [
+      "T1059.001",
+      "T1105",
+      "T1053.005"
+    ],
+    "expected_evidence_ids": [
+      "END-3006",
+      "END-3007",
+      "NET-2008"
+    ]
+  },
+  {
+    "id": "ALT-011",
+    "scenario_id": "SCN-PS-02",
+    "title": "Unauthorized Active Directory & Domain Trust PowerShell Reconnaissance",
+    "category": "suspicious_powershell",
+    "source_system": "EDR Discovery Rule",
+    "initial_severity": "medium",
+    "timestamp": "2026-11-22T13:47:00Z",
+    "description": "Junior helpdesk technician nina.kapoor executed PowerShell Get-ADUser admin queries and nltest /domain_trusts on WKS-SUP-03.",
+    "affected_user": "nina.kapoor",
+    "affected_host": "WKS-SUP-03",
+    "source_ip": "10.10.14.13",
+    "destination_ip": null,
+    "indicators": [
+      "Get-ADUser",
+      "nltest.exe",
+      "nina.kapoor"
+    ],
+    "expected_verdict": "suspicious",
+    "expected_severity": "medium",
+    "expected_mitre_ids": [
+      "T1087.002",
+      "T1482"
+    ],
+    "expected_evidence_ids": [
+      "END-3008",
+      "END-3009"
+    ]
+  },
+  {
+    "id": "ALT-012",
+    "scenario_id": "SCN-PS-03",
+    "title": "Web Server w3wp.exe Spawning PowerShell LSASS Dump & C2 Beacon",
+    "category": "suspicious_powershell",
+    "source_system": "EDR Critical Server Protection",
+    "initial_severity": "critical",
+    "timestamp": "2026-11-22T19:44:00Z",
+    "description": "Internet-facing server SRV-WEB-02 spawned PowerShell from w3wp.exe dumping LSASS memory and beaconing to 198.51.100.77.",
+    "affected_user": "SYSTEM",
+    "affected_host": "SRV-WEB-02",
+    "source_ip": "10.10.1.42",
+    "destination_ip": "198.51.100.77",
+    "indicators": [
+      "198.51.100.77",
+      "w3wp.exe",
+      "lsass.dmp",
+      "CVE-2024-3400"
+    ],
+    "expected_verdict": "confirmed_incident",
+    "expected_severity": "critical",
+    "expected_mitre_ids": [
+      "T1505.003",
+      "T1003.001",
+      "T1059.001"
+    ],
+    "expected_evidence_ids": [
+      "NET-2009",
+      "END-3010",
+      "NET-2010"
+    ]
+  },
+  {
+    "id": "ALT-013",
+    "scenario_id": "SCN-BN-01",
+    "title": "Encoded PowerShell Execution at 02:14 AM on Production App Server SRV-APP-04",
+    "category": "benign_lookalike",
+    "source_system": "EDR ScriptBlock Monitor",
+    "initial_severity": "high",
+    "timestamp": "2026-11-22T02:15:00Z",
+    "description": "Base64-encoded PowerShell command ran on SRV-APP-04 under alex.torres at 02:14 UTC followed by HTTPS traffic to 10.10.1.20.",
+    "affected_user": "alex.torres",
+    "affected_host": "SRV-APP-04",
+    "source_ip": "10.10.1.34",
+    "destination_ip": "10.10.1.20",
+    "indicators": [
+      "10.10.1.20",
+      "alex.torres",
+      "SRV-APP-04"
+    ],
+    "expected_verdict": "false_positive",
+    "expected_severity": "low",
+    "expected_mitre_ids": [],
+    "expected_evidence_ids": [
+      "END-3011",
+      "NET-2011"
+    ]
+  },
+  {
+    "id": "ALT-014",
+    "scenario_id": "SCN-BN-02",
+    "title": "Impossible Travel Alert: London UK to Chicago US in 2 Minutes for VP Sales",
+    "category": "benign_lookalike",
+    "source_system": "Identity Protection (SSO)",
+    "initial_severity": "high",
+    "timestamp": "2026-11-22T11:08:00Z",
+    "description": "VP of Sales rachel.kim authenticated from London, UK and 2 minutes later from Chicago IP 10.20.0.5.",
+    "affected_user": "rachel.kim",
+    "affected_host": "WKS-EXEC-04",
+    "source_ip": "10.20.0.5",
+    "destination_ip": null,
+    "indicators": [
+      "10.20.0.5",
+      "rachel.kim",
+      "WKS-EXEC-04"
+    ],
+    "expected_verdict": "false_positive",
+    "expected_severity": "low",
+    "expected_mitre_ids": [],
+    "expected_evidence_ids": [
+      "AUTH-1012",
+      "AUTH-1013"
+    ]
+  },
+  {
+    "id": "ALT-015",
+    "scenario_id": "SCN-BN-03",
+    "title": "Rapid Port Sweep & 28 Failed Auth Probes Targeting Production Web & HR Servers",
+    "category": "benign_lookalike",
+    "source_system": "Network IDS + SIEM",
+    "initial_severity": "high",
+    "timestamp": "2026-11-22T04:15:00Z",
+    "description": "High-rate TCP port scan and 28 failed authentication checks detected against SRV-WEB-01 and APP-HR-01 from 10.10.50.10.",
+    "affected_user": "secops_scanner",
+    "affected_host": "SRV-WEB-01",
+    "source_ip": "10.10.50.10",
+    "destination_ip": "10.10.1.41",
+    "indicators": [
+      "10.10.50.10",
+      "secops_scanner",
+      "SRV-WEB-01"
+    ],
+    "expected_verdict": "false_positive",
+    "expected_severity": "low",
+    "expected_mitre_ids": [],
+    "expected_evidence_ids": [
+      "NET-2012",
+      "AUTH-1014",
+      "AUTH-1015"
+    ]
+  }
+]

@@ -1,0 +1,256 @@
+[
+  {
+    "user_id": "USR-101",
+    "username": "sarah.chen",
+    "full_name": "Sarah Chen",
+    "department": "Finance",
+    "role": "Senior Financial Analyst",
+    "privilege_level": "standard",
+    "usual_locations": [
+      "New York, US"
+    ],
+    "normal_hours_utc": "13:00-22:00",
+    "assigned_hosts": [
+      "WKS-FIN-02"
+    ],
+    "mfa_enrolled": true,
+    "approved_changes": [],
+    "travel_notices": [],
+    "risk_notes": "Handles quarterly revenue and vendor payment files."
+  },
+  {
+    "user_id": "USR-102",
+    "username": "david.miller",
+    "full_name": "David Miller",
+    "department": "Executive",
+    "role": "Chief Financial Officer",
+    "privilege_level": "executive",
+    "usual_locations": [
+      "New York, US",
+      "Boston, US"
+    ],
+    "normal_hours_utc": "12:00-23:00",
+    "assigned_hosts": [
+      "WKS-EXEC-01"
+    ],
+    "mfa_enrolled": true,
+    "approved_changes": [],
+    "travel_notices": [],
+    "risk_notes": "High-value VIP target for Business Email Compromise and spearphishing."
+  },
+  {
+    "user_id": "USR-103",
+    "username": "priya.patel",
+    "full_name": "Priya Patel",
+    "department": "Engineering",
+    "role": "Backend Software Engineer",
+    "privilege_level": "developer",
+    "usual_locations": [
+      "Austin, US",
+      "Dallas, US"
+    ],
+    "normal_hours_utc": "14:00-00:00",
+    "assigned_hosts": [
+      "WKS-DEV-14"
+    ],
+    "mfa_enrolled": true,
+    "approved_changes": [],
+    "travel_notices": [],
+    "risk_notes": "Occasionally pushes late-night bug fixes; usually connects from Austin residential ISP."
+  },
+  {
+    "user_id": "USR-104",
+    "username": "svc_backup",
+    "full_name": "Automated Backup Service Account",
+    "department": "IT Infrastructure",
+    "role": "Non-Interactive Service Account",
+    "privilege_level": "privileged_service",
+    "usual_locations": [
+      "Internal Datacenter Only"
+    ],
+    "normal_hours_utc": "01:00-03:00 (Scheduled Batch Only)",
+    "assigned_hosts": [
+      "SRV-BKP-01"
+    ],
+    "mfa_enrolled": false,
+    "approved_changes": [],
+    "travel_notices": [],
+    "risk_notes": "POLICY: Interactive RDP logon is strictly prohibited for service accounts."
+  },
+  {
+    "user_id": "USR-105",
+    "username": "emily.brooks",
+    "full_name": "Emily Brooks",
+    "department": "Human Resources",
+    "role": "HR Operations Specialist",
+    "privilege_level": "standard",
+    "usual_locations": [
+      "Chicago, US"
+    ],
+    "normal_hours_utc": "14:00-23:00",
+    "assigned_hosts": [
+      "WKS-HR-05"
+    ],
+    "mfa_enrolled": true,
+    "approved_changes": [],
+    "travel_notices": [],
+    "risk_notes": "Frequently opens external vendor/applicant PDFs; does not use scripting tools."
+  },
+  {
+    "user_id": "USR-106",
+    "username": "omar.farooq",
+    "full_name": "Omar Farooq",
+    "department": "Sales",
+    "role": "Regional Sales Manager",
+    "privilege_level": "standard",
+    "usual_locations": [
+      "Chicago, US",
+      "Toronto, CA"
+    ],
+    "normal_hours_utc": "13:00-22:00",
+    "assigned_hosts": [
+      "WKS-SLS-09"
+    ],
+    "mfa_enrolled": true,
+    "approved_changes": [],
+    "travel_notices": [],
+    "risk_notes": "High email volume with external prospects."
+  },
+  {
+    "user_id": "USR-107",
+    "username": "marcus.reed",
+    "full_name": "Marcus Reed",
+    "department": "Marketing",
+    "role": "Digital Marketing Analyst",
+    "privilege_level": "standard",
+    "usual_locations": [
+      "Seattle, US"
+    ],
+    "normal_hours_utc": "16:00-01:00",
+    "assigned_hosts": [
+      "WKS-MKT-08"
+    ],
+    "mfa_enrolled": true,
+    "approved_changes": [],
+    "travel_notices": [],
+    "risk_notes": "Non-technical role; zero legitimate business need for PowerShell or Task Scheduler."
+  },
+  {
+    "user_id": "USR-108",
+    "username": "nina.kapoor",
+    "full_name": "Nina Kapoor",
+    "department": "IT Helpdesk",
+    "role": "Junior Tier-1 Support Technician",
+    "privilege_level": "standard_helpdesk",
+    "usual_locations": [
+      "New York, US"
+    ],
+    "normal_hours_utc": "13:00-22:00",
+    "assigned_hosts": [
+      "WKS-SUP-03"
+    ],
+    "mfa_enrolled": true,
+    "approved_changes": [],
+    "travel_notices": [],
+    "risk_notes": "Authorized for basic password resets via Helpdesk GUI only; NOT authorized for AD domain trust enumeration."
+  },
+  {
+    "user_id": "USR-109",
+    "username": "alex.torres",
+    "full_name": "Alex Torres",
+    "department": "IT Infrastructure",
+    "role": "Senior Systems Administrator",
+    "privilege_level": "domain_admin",
+    "usual_locations": [
+      "Chicago, US"
+    ],
+    "normal_hours_utc": "14:00-23:00 (plus scheduled Sunday 01:00-04:00 maintenance)",
+    "assigned_hosts": [
+      "WKS-ADM-01",
+      "SRV-APP-04"
+    ],
+    "mfa_enrolled": true,
+    "approved_changes": [
+      {
+        "ticket_id": "CHG-2026-4410",
+        "window_utc": "2026-11-22T01:30:00Z to 2026-11-22T03:30:00Z",
+        "target_host": "SRV-APP-04",
+        "description": "Authorized signed PowerShell WSUS patch compliance and registry audit script (corp-signed) connecting to internal WSUS 10.10.1.20."
+      }
+    ],
+    "travel_notices": [],
+    "risk_notes": "Legitimate senior admin with active approved change ticket CHG-2026-4410."
+  },
+  {
+    "user_id": "USR-110",
+    "username": "rachel.kim",
+    "full_name": "Rachel Kim",
+    "department": "Sales",
+    "role": "VP of Enterprise Sales",
+    "privilege_level": "executive",
+    "usual_locations": [
+      "Chicago, US",
+      "London, UK"
+    ],
+    "normal_hours_utc": "12:00-23:00",
+    "assigned_hosts": [
+      "WKS-EXEC-04"
+    ],
+    "mfa_enrolled": true,
+    "approved_changes": [],
+    "travel_notices": [
+      {
+        "travel_id": "TRV-2026-882",
+        "dates": "2026-11-20 to 2026-11-24",
+        "destination": "London, UK",
+        "notes": "Approved client summit in London. Corporate laptop uses split-tunnel VPN routing back through Chicago HQ gateway 10.20.0.5."
+      }
+    ],
+    "risk_notes": "Known corporate split-tunnel VPN produces London + Chicago IP switches within minutes."
+  },
+  {
+    "user_id": "USR-111",
+    "username": "secops_scanner",
+    "full_name": "Authorized Vulnerability Scanner Account",
+    "department": "Security Operations",
+    "role": "Automated Nessus Scanner",
+    "privilege_level": "audit_readonly",
+    "usual_locations": [
+      "Internal Security VLAN (10.10.50.10)"
+    ],
+    "normal_hours_utc": "Sundays 04:00-06:00 UTC (Weekly Compliance Scan)",
+    "assigned_hosts": [
+      "SCANNER-SEC-01"
+    ],
+    "mfa_enrolled": false,
+    "approved_changes": [
+      {
+        "ticket_id": "SEC-AUDIT-WEEKLY",
+        "window_utc": "2026-11-22T04:00:00Z to 2026-11-22T06:00:00Z",
+        "target_host": "SRV-WEB-01, APP-HR-01",
+        "description": "Scheduled weekly authenticated Nessus vulnerability and credential-hygiene scan from SCANNER-SEC-01 (10.10.50.10)."
+      }
+    ],
+    "travel_notices": [],
+    "risk_notes": "Authorized scanner \u2014 port scans and auth probes from 10.10.50.10 during Sunday 04:00-06:00 UTC are expected benign activity."
+  },
+  {
+    "user_id": "USR-112",
+    "username": "hr_admin",
+    "full_name": "Linda Cho",
+    "department": "Human Resources",
+    "role": "HR Systems Manager",
+    "privilege_level": "application_admin",
+    "usual_locations": [
+      "New York, US"
+    ],
+    "normal_hours_utc": "13:00-22:00",
+    "assigned_hosts": [
+      "WKS-HR-01"
+    ],
+    "mfa_enrolled": true,
+    "approved_changes": [],
+    "travel_notices": [],
+    "risk_notes": "Administers APP-HR-01 payroll application."
+  }
+]

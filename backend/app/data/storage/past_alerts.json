@@ -1,0 +1,62 @@
+[
+  {
+    "history_id": "HIST-01",
+    "date": "2026-11-15",
+    "affected_user": "alex.torres",
+    "affected_host": "SRV-APP-04",
+    "source_ip": "10.10.1.20",
+    "title": "Encoded PowerShell Maintenance Script on SRV-APP-04",
+    "resolution": "false_positive",
+    "notes": "Verified signed corporate WSUS compliance script run during Sunday maintenance window."
+  },
+  {
+    "history_id": "HIST-02",
+    "date": "2026-11-10",
+    "affected_user": "rachel.kim",
+    "affected_host": "WKS-EXEC-04",
+    "source_ip": "10.20.0.5",
+    "title": "Impossible Travel Alert During EMEA Travel",
+    "resolution": "false_positive",
+    "notes": "Confirmed corporate split-tunnel VPN routing back to Chicago gateway 10.20.0.5 while traveling."
+  },
+  {
+    "history_id": "HIST-03",
+    "date": "2026-11-15",
+    "affected_user": "secops_scanner",
+    "affected_host": "SRV-WEB-01",
+    "source_ip": "10.10.50.10",
+    "title": "High-Rate Port Sweep & Auth Probe on SRV-WEB-01",
+    "resolution": "false_positive",
+    "notes": "Authorized weekly Nessus vulnerability scan from SCANNER-SEC-01 (10.10.50.10)."
+  },
+  {
+    "history_id": "HIST-04",
+    "date": "2026-11-18",
+    "affected_user": "sarah.chen",
+    "affected_host": "WKS-FIN-02",
+    "source_ip": "185.220.101.47",
+    "title": "Prior Failed VPN Logins from Tor Exit Node",
+    "resolution": "suspicious",
+    "notes": "3 failed logins from 185.220.101.47 noted 4 days ago; IP added to watchlist."
+  },
+  {
+    "history_id": "HIST-05",
+    "date": "2026-11-19",
+    "affected_user": "emily.brooks",
+    "affected_host": "WKS-HR-05",
+    "source_ip": "103.149.28.19",
+    "title": "Quarantined Invoice Phishing Email Targeting HR",
+    "resolution": "confirmed_incident",
+    "notes": "Similar fake invoice phishing campaign targeted HR department earlier this week."
+  },
+  {
+    "history_id": "HIST-06",
+    "date": "2026-11-12",
+    "affected_user": "priya.patel",
+    "affected_host": "WKS-DEV-14",
+    "source_ip": "73.162.44.91",
+    "title": "Late-Night Git Push During Release Sprint",
+    "resolution": "false_positive",
+    "notes": "User confirmed late-night release hotfix from home ISP."
+  }
+]

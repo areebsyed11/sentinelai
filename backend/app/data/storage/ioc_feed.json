@@ -1,0 +1,173 @@
+[
+  {
+    "ioc_id": "IOC-01",
+    "indicator": "185.220.101.47",
+    "type": "ip",
+    "reputation": "malicious",
+    "confidence": 0.96,
+    "category": "Tor Exit Node / Credential Stuffing Infrastructure",
+    "source": "AbuseIPDB + Internal Watchlist",
+    "related_mitre": [
+      "T1110.004",
+      "T1110"
+    ]
+  },
+  {
+    "ioc_id": "IOC-02",
+    "indicator": "198.51.100.203",
+    "type": "ip",
+    "reputation": "suspicious",
+    "confidence": 0.55,
+    "category": "Unverified Cloud VPS Scanner",
+    "source": "GreyNoise Community Feed",
+    "related_mitre": [
+      "T1110.001"
+    ]
+  },
+  {
+    "ioc_id": "IOC-03",
+    "indicator": "45.142.212.61",
+    "type": "ip",
+    "reputation": "malicious",
+    "confidence": 0.94,
+    "category": "Bulletproof Hosting / Password Spray Botnet",
+    "source": "AlienVault OTX",
+    "related_mitre": [
+      "T1110.003",
+      "T1078.002"
+    ]
+  },
+  {
+    "ioc_id": "IOC-04",
+    "indicator": "91.214.124.88",
+    "type": "ip",
+    "reputation": "malicious",
+    "confidence": 0.95,
+    "category": "Residential Proxy / BEC Account Takeover Node (Bucharest, RO)",
+    "source": "ThreatFox + AbuseIPDB",
+    "related_mitre": [
+      "T1078.004",
+      "T1114.003"
+    ]
+  },
+  {
+    "ioc_id": "IOC-05",
+    "indicator": "secure-payroll-verify.xyz",
+    "type": "domain",
+    "reputation": "malicious",
+    "confidence": 0.98,
+    "category": "Active Phishing & Malware Staging Domain (registered 2 days ago)",
+    "source": "URLhaus + PhishTank",
+    "related_mitre": [
+      "T1566.001",
+      "T1218.005",
+      "T1071.001"
+    ]
+  },
+  {
+    "ioc_id": "IOC-06",
+    "indicator": "103.149.28.19",
+    "type": "ip",
+    "reputation": "malicious",
+    "confidence": 0.93,
+    "category": "Phishing C2 & Credential Harvesting Server",
+    "source": "URLhaus",
+    "related_mitre": [
+      "T1566.001",
+      "T1071.001"
+    ]
+  },
+  {
+    "ioc_id": "IOC-07",
+    "indicator": "micros0ft-login-portal.net",
+    "type": "domain",
+    "reputation": "suspicious",
+    "confidence": 0.85,
+    "category": "Newly Registered Typosquatted Lookalike Domain (age: 3 days)",
+    "source": "OpenPhish",
+    "related_mitre": [
+      "T1566.002"
+    ]
+  },
+  {
+    "ioc_id": "IOC-08",
+    "indicator": "194.26.135.72",
+    "type": "ip",
+    "reputation": "malicious",
+    "confidence": 0.97,
+    "category": "Known Data Exfiltration Drop Server (WinRAR CVE-2023-38831 campaign)",
+    "source": "ThreatFox",
+    "related_mitre": [
+      "T1566.001",
+      "T1041"
+    ]
+  },
+  {
+    "ioc_id": "IOC-09",
+    "indicator": "cdn-update-helper.top",
+    "type": "domain",
+    "reputation": "malicious",
+    "confidence": 0.96,
+    "category": "PowerShell Loader & C2 Staging Domain",
+    "source": "URLhaus + MalwareBazaar",
+    "related_mitre": [
+      "T1059.001",
+      "T1105",
+      "T1053.005"
+    ]
+  },
+  {
+    "ioc_id": "IOC-10",
+    "indicator": "198.51.100.77",
+    "type": "ip",
+    "reputation": "malicious",
+    "confidence": 0.97,
+    "category": "Cobalt Strike / Web Shell C2 Server",
+    "source": "Feodo Tracker",
+    "related_mitre": [
+      "T1505.003",
+      "T1003.001",
+      "T1071.001"
+    ]
+  },
+  {
+    "ioc_id": "IOC-11",
+    "indicator": "10.10.1.20",
+    "type": "ip",
+    "reputation": "benign_allowlisted",
+    "confidence": 0.99,
+    "category": "Internal Corporate WSUS Patch Management Server",
+    "source": "Internal CMDB Allowlist",
+    "related_mitre": []
+  },
+  {
+    "ioc_id": "IOC-12",
+    "indicator": "10.20.0.5",
+    "type": "ip",
+    "reputation": "benign_allowlisted",
+    "confidence": 0.99,
+    "category": "Corporate Chicago Split-Tunnel VPN Concentrator",
+    "source": "Internal Network Inventory",
+    "related_mitre": []
+  },
+  {
+    "ioc_id": "IOC-13",
+    "indicator": "10.10.50.10",
+    "type": "ip",
+    "reputation": "benign_allowlisted",
+    "confidence": 0.99,
+    "category": "Authorized Internal Nessus Vulnerability Scanner (SCANNER-SEC-01)",
+    "source": "Internal SecOps Asset Registry",
+    "related_mitre": []
+  },
+  {
+    "ioc_id": "IOC-14",
+    "indicator": "73.162.88.14",
+    "type": "ip",
+    "reputation": "clean",
+    "confidence": 0.8,
+    "category": "US Residential Broadband ISP (Comcast Austin/Dallas Metro)",
+    "source": "IPInfo / Clean Reputation",
+    "related_mitre": []
+  }
+]

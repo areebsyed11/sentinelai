@@ -1,0 +1,192 @@
+[
+  {
+    "asset_id": "AST-201",
+    "hostname": "WKS-FIN-02",
+    "ip_address": "10.10.12.22",
+    "asset_type": "workstation",
+    "os": "Windows 11 Enterprise",
+    "criticality": "high",
+    "owner": "sarah.chen",
+    "department": "Finance",
+    "known_cves": [],
+    "notes": "Accesses Finance file shares and ERP portal."
+  },
+  {
+    "asset_id": "AST-202",
+    "hostname": "VPN-GW-01",
+    "ip_address": "10.20.0.1",
+    "asset_type": "vpn_gateway",
+    "os": "FortiOS SSL-VPN 7.2",
+    "criticality": "high",
+    "owner": "IT Infrastructure",
+    "department": "Network Security",
+    "known_cves": [
+      "CVE-2023-27997"
+    ],
+    "notes": "External corporate VPN portal with lockout threshold of 10 attempts."
+  },
+  {
+    "asset_id": "AST-203",
+    "hostname": "APP-HR-01",
+    "ip_address": "10.10.2.15",
+    "asset_type": "application_server",
+    "os": "Windows Server 2022",
+    "criticality": "critical",
+    "owner": "hr_admin",
+    "department": "Human Resources",
+    "known_cves": [
+      "CVE-2021-34527"
+    ],
+    "notes": "Stores employee PII, payroll records, and tax data."
+  },
+  {
+    "asset_id": "AST-204",
+    "hostname": "WKS-EXEC-01",
+    "ip_address": "10.10.15.10",
+    "asset_type": "workstation",
+    "os": "Windows 11 Enterprise",
+    "criticality": "critical",
+    "owner": "david.miller",
+    "department": "Executive",
+    "known_cves": [
+      "CVE-2023-38831"
+    ],
+    "notes": "CFO workstation; WinRAR 6.21 flagged as unpatched in last asset scan."
+  },
+  {
+    "asset_id": "AST-205",
+    "hostname": "WKS-DEV-14",
+    "ip_address": "10.10.30.14",
+    "asset_type": "workstation",
+    "os": "Ubuntu 24.04 LTS",
+    "criticality": "medium",
+    "owner": "priya.patel",
+    "department": "Engineering",
+    "known_cves": [],
+    "notes": "Developer laptop with Git/CI access."
+  },
+  {
+    "asset_id": "AST-206",
+    "hostname": "DB-FIN-01",
+    "ip_address": "10.10.2.50",
+    "asset_type": "database_server",
+    "os": "Windows Server 2022 / SQL Server",
+    "criticality": "critical",
+    "owner": "IT Infrastructure",
+    "department": "Finance",
+    "known_cves": [],
+    "notes": "Core financial ledger database. RDP restricted to jump hosts only."
+  },
+  {
+    "asset_id": "AST-207",
+    "hostname": "WKS-HR-05",
+    "ip_address": "10.10.18.25",
+    "asset_type": "workstation",
+    "os": "Windows 11 Enterprise",
+    "criticality": "high",
+    "owner": "emily.brooks",
+    "department": "Human Resources",
+    "known_cves": [
+      "CVE-2023-36884"
+    ],
+    "notes": "HR recruiting and payroll workstation."
+  },
+  {
+    "asset_id": "AST-208",
+    "hostname": "WKS-SLS-09",
+    "ip_address": "10.10.22.41",
+    "asset_type": "workstation",
+    "os": "Windows 11 Enterprise",
+    "criticality": "medium",
+    "owner": "omar.farooq",
+    "department": "Sales",
+    "known_cves": [],
+    "notes": "Standard sales laptop with web proxy inspection enabled."
+  },
+  {
+    "asset_id": "AST-209",
+    "hostname": "WKS-MKT-08",
+    "ip_address": "10.10.25.18",
+    "asset_type": "workstation",
+    "os": "Windows 11 Enterprise",
+    "criticality": "medium",
+    "owner": "marcus.reed",
+    "department": "Marketing",
+    "known_cves": [],
+    "notes": "Marketing workstation; PowerShell usage is abnormal for this asset."
+  },
+  {
+    "asset_id": "AST-210",
+    "hostname": "WKS-SUP-03",
+    "ip_address": "10.10.14.13",
+    "asset_type": "workstation",
+    "os": "Windows 11 Enterprise",
+    "criticality": "medium",
+    "owner": "nina.kapoor",
+    "department": "IT Helpdesk",
+    "known_cves": [],
+    "notes": "Tier-1 helpdesk workstation."
+  },
+  {
+    "asset_id": "AST-211",
+    "hostname": "SRV-WEB-02",
+    "ip_address": "10.10.1.42",
+    "asset_type": "web_server",
+    "os": "Windows Server 2019 / IIS + Edge Gateway",
+    "criticality": "critical",
+    "owner": "IT Infrastructure",
+    "department": "Public Web",
+    "known_cves": [
+      "CVE-2024-3400"
+    ],
+    "notes": "Internet-facing application gateway; patch for CVE-2024-3400 overdue."
+  },
+  {
+    "asset_id": "AST-212",
+    "hostname": "SRV-APP-04",
+    "ip_address": "10.10.1.34",
+    "asset_type": "application_server",
+    "os": "Windows Server 2022",
+    "criticality": "high",
+    "owner": "alex.torres",
+    "department": "IT Infrastructure",
+    "known_cves": [],
+    "notes": "Internal app host included in scheduled Sunday WSUS patching (CHG-2026-4410)."
+  },
+  {
+    "asset_id": "AST-213",
+    "hostname": "WKS-EXEC-04",
+    "ip_address": "10.10.15.14",
+    "asset_type": "workstation",
+    "os": "macOS 15 Enterprise",
+    "criticality": "high",
+    "owner": "rachel.kim",
+    "department": "Sales",
+    "known_cves": [],
+    "notes": "Managed corporate laptop configured with Chicago split-tunnel VPN (10.20.0.5)."
+  },
+  {
+    "asset_id": "AST-214",
+    "hostname": "SCANNER-SEC-01",
+    "ip_address": "10.10.50.10",
+    "asset_type": "security_scanner",
+    "os": "Linux / Tenable Nessus",
+    "criticality": "high",
+    "owner": "secops_scanner",
+    "department": "Security Operations",
+    "known_cves": [],
+    "notes": "AUTHORIZED corporate vulnerability scanner. Scheduled scans run Sundays 04:00-06:00 UTC."
+  },
+  {
+    "asset_id": "AST-215",
+    "hostname": "SRV-WEB-01",
+    "ip_address": "10.10.1.41",
+    "asset_type": "web_server",
+    "os": "Linux / Nginx",
+    "criticality": "high",
+    "owner": "IT Infrastructure",
+    "department": "Public Web",
+    "known_cves": [],
+    "notes": "Patched production web host scanned weekly by SCANNER-SEC-01."
+  }
+]

@@ -1,0 +1,25 @@
+# Environment secrets
+.env
+backend/.env
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local SQLite & ChromaDB runtime storage
+backend/storage/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+.vite/
+
+# Local evaluation logs & virtualenvs
+eval_log.txt
+eval_err.txt
+backend/eval_log.txt
+backend/eval_err.txt
+backend/.venv/
