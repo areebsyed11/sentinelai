@@ -83,18 +83,43 @@ Ground-truth labels are stored for scoring only and are stripped before any agen
 ## 5. Evaluation
 
 The benchmark compares four configurations: single-prompt LLM, single agent with tools and RAG,
-multi-agent without the Critic (ablation), and the full five-agent system. Results are in
-[`EVALUATION_REPORT.md`](EVALUATION_REPORT.md).
+multi-agent without the Critic (ablation), and the full five-agent system. Each one ran on all 15
+labeled scenarios (60 cases in total, none failed) using Groq `openai/gpt-oss-20b`. Groq's free daily
+token limit split the run across two days. The first three configurations come from run
+`BENCH-A5FADD05` and the full system from run `BENCH-24615124` the next day. The two runs were
+merged with `run_evaluation.py --combine`, which nothing re-runs or estimates. Full results, including
+every case, are in [`EVALUATION_REPORT.md`](EVALUATION_REPORT.md).
 
-The run currently in the report used Groq `gpt-oss-120b` on 7 of the 15 scenarios (one per attack
-category plus all three benign traps). On that subset, both tool-using designs clearly beat the
-single prompt (42.9% verdict accuracy and a 100% false-positive rate on the benign traps for the
-single prompt, against 0% false positives for every tool-using design). The no-Critic multi-agent
-configuration scored 100% verdict accuracy with zero hallucinated citations; the full system scored
-85.7% (one brute-force case downgraded to "suspicious") and also zero hallucinations, while the
-single agent produced two hallucinated citations and two unnecessary escalations. Seven cases per
-configuration is too few to rank the multi-agent variants with confidence, so the final numbers
-should come from the full 15-scenario run (`python scripts/run_evaluation.py`).
+| Metric | Single prompt | Single agent | Multi-agent, no Critic | Full system |
+|---|---:|---:|---:|---:|
+| Verdict accuracy | 60.0% | 73.3% | 93.3% | 60.0% |
+| False-positive rate (benign) | 33.3% | 0.0% | 0.0% | 0.0% |
+| Severity agreement (exact / ±1) | 66.7% / 93.3% | 73.3% / 100% | 86.7% / 100% | 60.0% / 86.7% |
+| Evidence & report quality (0–100) | 15.0 | 95.2 | 97.3 | 97.9 |
+| Avg investigation time | 2.25 s | 2.32 s | 39.38 s | 68.04 s |
+| Hallucinated citations | 0 | 4 | 1 | 0 |
+| Unnecessary escalations | 3 | 1 | 0 | 0 |
+
+Grounding the agents in tool output is clearly what matters most. The single prompt flagged one of
+the three benign traps as suspicious (33.3% false-positive rate), made three unnecessary escalations,
+missed 38 expected indicators and scored 15 for evidence quality. Every tool-using design had zero
+false positives and scored above 95 for evidence quality.
+
+Splitting the work across specialised agents also helped. The multi-agent pipeline without the Critic
+scored best, with 93.3% verdict accuracy, compared with 73.3% for the single agent, and it cut
+hallucinated citations from 4 to 1.
+
+The Critic ablation does not favour the Critic. With the Critic, the full system had the best evidence
+quality (97.9) and was the only tool-using design with zero hallucinated citations and zero
+unnecessary escalations. However, its verdict accuracy fell to 60.0%, and each case took about 1.7×
+as long (68.0 s against 39.4 s). All six of its errors were downgrades: four confirmed incidents
+(SCN-BF-01, SCN-PH-03, SCN-SL-01, SCN-SL-03) were rated "suspicious", and two suspicious cases
+(SCN-PH-02, SCN-SL-02) were rated "false positive". Its weakest category was suspicious login, with 0
+of 3 correct. In this setup, the Critic suppresses unsupported claims but makes the system too
+conservative when it calls verdicts. Two caveats apply. Each configuration ran once on 15 cases with a
+20B model, and the full system ran on a different day from the other three, so run-to-run variance
+cannot be ruled out. Retuning the Critic so that it challenges evidence without automatically lowering
+the verdict, and repeating the runs, are left as future work.
 
 ## 6. Testing
 

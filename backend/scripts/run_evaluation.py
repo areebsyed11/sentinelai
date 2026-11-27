@@ -9,6 +9,8 @@ Usage (from the backend/ folder):
     python scripts/run_evaluation.py --delay 20            # pause 20 s between cases (free-tier limits)
     python scripts/run_evaluation.py --configs multi_agent single_agent --scenarios SCN-BF-01 SCN-BN-02
     python scripts/run_evaluation.py --report-only BENCH-1234ABCD   # re-render an existing run
+    python scripts/run_evaluation.py --combine BENCH-AAAA:single_prompt,single_agent BENCH-BBBB:multi_agent
+        # one report from several runs (e.g. when a free-tier quota split the benchmark across days)
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import argparse
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_ROOT))
@@ -27,7 +30,11 @@ from app.llm_provider import get_llm_status  # noqa: E402
 from app.models import EvaluationRun  # noqa: E402
 from app.rag.knowledge_base import get_knowledge_base  # noqa: E402
 from app.services.evaluation_report import render_evaluation_report_markdown  # noqa: E402
-from app.services.evaluation_service import create_evaluation_run, run_evaluation_cases  # noqa: E402
+from app.services.evaluation_service import (  # noqa: E402
+    _aggregate_metrics,
+    create_evaluation_run,
+    run_evaluation_cases,
+)
 
 ALL_CONFIGS = ["single_prompt", "single_agent", "multi_agent_no_critic", "multi_agent"]
 DEFAULT_REPORT = BACKEND_ROOT.parent / "docs" / "EVALUATION_REPORT.md"
@@ -46,6 +53,53 @@ def write_report(run_id: str, out_path: Path) -> None:
         db.close()
 
 
+def write_combined_report(specs: list[str], out_path: Path) -> None:
+    """Merge chosen configurations from several runs into one report (nothing is re-run or estimated)."""
+    db = SessionLocal()
+    try:
+        cases, configs, run_ids, models, scenarios = [], [], [], set(), []
+        for spec in specs:
+            run_id, _, cfg_part = spec.partition(":")
+            run = db.get(EvaluationRun, run_id)
+            if not run:
+                sys.exit(f"Evaluation run {run_id} not found.")
+            wanted = [c for c in cfg_part.split(",") if c] or list(run.configurations or [])
+            run_ids.append(f"{run_id} ({', '.join(wanted)})")
+            models.add(f"{run.llm_provider}/{run.llm_model}")
+            for sid in run.scenario_ids or []:
+                if sid not in scenarios:
+                    scenarios.append(sid)
+            for cfg in wanted:
+                if cfg in configs:
+                    sys.exit(f"Configuration {cfg} given twice.")
+                configs.append(cfg)
+                cases.extend(r for r in run.case_results if r.configuration == cfg)
+        configs.sort(key=lambda c: ALL_CONFIGS.index(c) if c in ALL_CONFIGS else 99)
+        metrics = _aggregate_metrics(cases, configs)
+        metrics["failed_cases"] = []
+        # Plain object (not an ORM row) so nothing about the stored runs is touched
+        combined = SimpleNamespace(
+            id="COMBINED",
+            name="Combined benchmark from runs: " + "; ".join(run_ids),
+            status="completed",
+            llm_provider=" + ".join(sorted(m.split("/", 1)[0] for m in models)),
+            llm_model=" + ".join(sorted(m.split("/", 1)[1] for m in models)),
+            configurations=configs,
+            scenario_ids=scenarios,
+            total_cases=len(cases),
+            completed_cases=len(cases),
+            summary_metrics=metrics,
+            started_at=None,
+            case_results=cases,
+        )
+        md = render_evaluation_report_markdown(combined)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(md, encoding="utf-8")
+        print(f"Combined report ({len(cases)} cases) written to {out_path}")
+    finally:
+        db.close()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--configs", nargs="+", default=ALL_CONFIGS, choices=ALL_CONFIGS)
@@ -55,6 +109,8 @@ def main() -> None:
     ap.add_argument("--name", default="Full Comparative Benchmark (15 scenarios)")
     ap.add_argument("--out", type=Path, default=DEFAULT_REPORT)
     ap.add_argument("--report-only", metavar="RUN_ID", help="Only render the report for an existing run")
+    ap.add_argument("--combine", nargs="+", metavar="RUN_ID[:cfg,cfg]",
+                    help="Render one report from chosen configurations of several existing runs")
     args = ap.parse_args()
 
     init_db()
@@ -63,6 +119,10 @@ def main() -> None:
         seed_alerts_in_db(db, force_reset=False)
     finally:
         db.close()
+
+    if args.combine:
+        write_combined_report(args.combine, args.out)
+        return
 
     if args.report_only:
         write_report(args.report_only, args.out)
