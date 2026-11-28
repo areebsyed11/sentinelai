@@ -156,9 +156,10 @@ a single case out of 15.
 
 ## 6. Testing
 
-`backend/tests/` holds 12 automated tests (`pytest tests/ -v`):
+`backend/tests/` holds 14 automated tests (`pytest tests/ -v`):
 
 - Every one of the 15 scenarios correlates exactly its expected evidence IDs.
+- The Critic evidence gate accepts escalations, accepts a false positive only with an authorization record, rejects downgrades on verified evidence, and records its decision on the investigation.
 - Context tools surface the benign authorisations (change ticket, travel notice, scanner allowlist).
 - RAG retrieves the right ATT&CK techniques and CVEs; IOC reputations are correct.
 - Citation verification, hybrid confidence, evidence quality and HITL policy behave as specified.
