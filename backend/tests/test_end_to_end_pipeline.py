@@ -236,3 +236,45 @@ def test_evaluation_survives_failing_cases(temp_db, monkeypatch):
     metrics = run_evaluation_cases(run.id, alert_ids, ["single_prompt"], max_attempts=2, case_delay_sec=0)
     assert len(metrics["failed_cases"]) == 1
     assert metrics["by_configuration"]["single_prompt"]["cases_evaluated"] == 1
+
+
+def _gate_state(rec, status="verified", unsupported=None, authorized=False, ioc="none"):
+    return {
+        "retrieved_evidence_ids": ["AUTH-1001", "USR-101"],
+        "context_findings": {"has_approved_authorization": authorized},
+        "threat_intel_findings": {"ioc_assessment": ioc},
+        "critic_review": {
+            "recommended_verdict_adjustment": rec,
+            "recommended_severity_adjustment": "medium",
+            "evidence_verification_status": status,
+            "unsupported_claims": unsupported or [],
+            "adjustment_evidence_ids": ["AUTH-1001", "FAKE-1"],
+        },
+    }
+
+
+def test_critic_gate_blocks_unsupported_downgrades_and_allows_backed_ones():
+    from app.agents.graph import gate_critic_adjustment
+
+    # Verified evidence, no major gaps: a downgrade to suspicious is rejected and stripped
+    r = gate_critic_adjustment(_gate_state("suspicious"))
+    assert r["adjustment_gate"]["accepted"] is False
+    assert "recommended_verdict_adjustment" not in r
+    # Major gaps justify the downgrade
+    assert gate_critic_adjustment(_gate_state("suspicious", status="major_gaps"))["adjustment_gate"]["accepted"]
+    # Unsupported claims also justify it
+    assert gate_critic_adjustment(_gate_state("suspicious", unsupported=["claim X"]))["adjustment_gate"]["accepted"]
+    # False positive needs an authorization record
+    assert not gate_critic_adjustment(_gate_state("false_positive"))["adjustment_gate"]["accepted"]
+    assert gate_critic_adjustment(_gate_state("false_positive", authorized=True))["adjustment_gate"]["accepted"]
+    assert gate_critic_adjustment(_gate_state("false_positive", ioc="benign_allowlisted"))["adjustment_gate"]["accepted"]
+    # Escalations are always passed on; only verified support IDs are kept
+    esc = gate_critic_adjustment(_gate_state("confirmed_incident"))
+    assert esc["adjustment_gate"]["accepted"] and esc["recommended_verdict_adjustment"] == "confirmed_incident"
+    assert esc["adjustment_gate"]["verified_support_ids"] == ["AUTH-1001"]
+
+
+def test_gate_decision_is_stored_on_the_investigation(temp_db, monkeypatch):
+    _install_llm(monkeypatch, ScriptedLLM(critic_requests_followup=False))
+    inv = _start(temp_db, "ALT-001", "multi_agent")
+    assert "adjustment_gate" in (inv.critic_review or {})

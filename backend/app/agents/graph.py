@@ -923,19 +923,85 @@ def reinvestigate_node(state: InvestigationState) -> Dict[str, Any]:
 
 
 # =====================================================================
-# Node 6: Orchestrator Final Synthesis, Scoring & HITL Policy
+# Critic adjustment evidence gate (deterministic)
+# =====================================================================
+_VERDICT_RANK = {"false_positive": 0, "suspicious": 1, "confirmed_incident": 2}
+
+
+def gate_critic_adjustment(state: InvestigationState) -> Dict[str, Any]:
+    """Decide whether the Critic's verdict/severity recommendation may influence the final report.
+
+    The Critic is a reviewer, not a judge: its recommendation is passed to the Orchestrator only when
+    it is backed by evidence. Rules:
+      * Escalations (to confirmed_incident) are always passed on: under-escalation is the costlier
+        error and HITL review applies to them anyway.
+      * A false_positive recommendation needs an authorization record: the Context Agent found an
+        approved change/travel/scanner authorization, or Threat Intel found the indicator allowlisted.
+      * A recommendation of "suspicious" (a possible downgrade) needs a substantive problem: major
+        evidence gaps or unsupported claims. Verified evidence with only minor gaps is not enough.
+    A rejected recommendation is removed so the Orchestrator decides from the specialist evidence.
+    """
+    review = dict(state.get("critic_review") or {})
+    if not review or review.get("skipped"):
+        return review
+
+    rec_v = normalize_verdict(review.get("recommended_verdict_adjustment")) if review.get(
+        "recommended_verdict_adjustment"
+    ) else None
+    ctx = state.get("context_findings", {}) or {}
+    ti = state.get("threat_intel_findings", {}) or {}
+    pool = {str(e).upper() for e in state.get("retrieved_evidence_ids", [])}
+    support = [str(i) for i in (review.get("adjustment_evidence_ids") or []) if str(i).upper() in pool]
+    status = str(review.get("evidence_verification_status", "")).lower()
+    unsupported = [c for c in (review.get("unsupported_claims") or []) if c]
+
+    accepted, reason = True, "No verdict recommendation to gate."
+    if rec_v == "confirmed_incident":
+        reason = "Escalation recommendations are always considered."
+    elif rec_v == "false_positive":
+        authorized = bool(ctx.get("has_approved_authorization")) or str(ti.get("ioc_assessment", "")).lower() == "benign_allowlisted"
+        accepted = authorized
+        reason = (
+            "Benign verdict backed by an authorization record (approved change/travel/scanner or allowlisted indicator)."
+            if authorized
+            else "Rejected: no retrieved authorization record supports a false-positive verdict."
+        )
+    elif rec_v == "suspicious":
+        substantive = status == "major_gaps" or bool(unsupported)
+        accepted = substantive
+        reason = (
+            "Accepted: Critic reported major evidence gaps or unsupported claims."
+            if substantive
+            else "Rejected: evidence was verified without major gaps, so a downgrade is not justified."
+        )
+
+    review["adjustment_gate"] = {
+        "recommended_verdict": rec_v,
+        "accepted": accepted,
+        "reason": reason,
+        "verified_support_ids": support,
+    }
+    if not accepted:
+        review.pop("recommended_verdict_adjustment", None)
+        review.pop("recommended_severity_adjustment", None)
+    return review
+
+
+# =====================================================================
+# Node 6: Orchestrator Final Synthesis
 # =====================================================================
 def orchestrator_synthesize_node(state: InvestigationState) -> Dict[str, Any]:
     t0 = time.perf_counter()
     _emit(state, "agent_active", {"agent_name": "Orchestrator Agent", "phase": "synthesis"})
 
+    gated_review = gate_critic_adjustment(state) if state.get("enable_critic", True) else state.get("critic_review", {})
     payload = {
         "alert": state["alert"],
         "retrieved_evidence_ids": state.get("retrieved_evidence_ids", []),
         "log_analyst_findings": state.get("log_analyst_findings", {}),
         "context_findings": state.get("context_findings", {}),
         "threat_intel_findings": state.get("threat_intel_findings", {}),
-        "critic_review": state.get("critic_review", {}),
+        "critic_review": gated_review,
     }
     synth = invoke_json_llm(ORCHESTRATOR_SYNTHESIS_PROMPT, json.dumps(payload, separators=(",", ":")))
 
@@ -1050,6 +1116,7 @@ def orchestrator_synthesize_node(state: InvestigationState) -> Dict[str, Any]:
             "confidence_score": confidence_score,
             "evidence_quality_score": evidence_quality_score,
             "requires_human_approval": requires_hitl,
+            "critic_adjustment_gate": (gated_review or {}).get("adjustment_gate"),
         },
         evidence_ids=citation_audit["verified_citations"],
         duration_ms=dur_ms,
@@ -1068,6 +1135,11 @@ def orchestrator_synthesize_node(state: InvestigationState) -> Dict[str, Any]:
         "cve_references": cve_references,
         "recommended_actions": recommended_actions,
         "verification_audit": verification_audit,
+        **(
+            {"critic_review": {**(state.get("critic_review") or {}), "adjustment_gate": gated_review.get("adjustment_gate")}}
+            if isinstance(gated_review, dict) and gated_review.get("adjustment_gate")
+            else {}
+        ),
         **trace_upd,
     }
 

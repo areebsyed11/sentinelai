@@ -10,7 +10,8 @@ Usage (from the backend/ folder):
     python scripts/run_evaluation.py --configs multi_agent single_agent --scenarios SCN-BF-01 SCN-BN-02
     python scripts/run_evaluation.py --report-only BENCH-1234ABCD   # re-render an existing run
     python scripts/run_evaluation.py --combine BENCH-AAAA:single_prompt,single_agent BENCH-BBBB:multi_agent
-        # one report from several runs (e.g. when a free-tier quota split the benchmark across days)
+        # one report from several runs (e.g. when a free-tier quota split the benchmark across days);
+        # the same configuration may come from several runs as long as no scenario repeats
 """
 
 from __future__ import annotations
@@ -58,6 +59,7 @@ def write_combined_report(specs: list[str], out_path: Path) -> None:
     db = SessionLocal()
     try:
         cases, configs, run_ids, models, scenarios = [], [], [], set(), []
+        seen: set[tuple[str, str]] = set()
         for spec in specs:
             run_id, _, cfg_part = spec.partition(":")
             run = db.get(EvaluationRun, run_id)
@@ -70,10 +72,15 @@ def write_combined_report(specs: list[str], out_path: Path) -> None:
                 if sid not in scenarios:
                     scenarios.append(sid)
             for cfg in wanted:
-                if cfg in configs:
-                    sys.exit(f"Configuration {cfg} given twice.")
-                configs.append(cfg)
-                cases.extend(r for r in run.case_results if r.configuration == cfg)
+                if cfg not in configs:
+                    configs.append(cfg)
+                for r in run.case_results:
+                    if r.configuration != cfg:
+                        continue
+                    if (cfg, r.scenario_id) in seen:
+                        sys.exit(f"{cfg}/{r.scenario_id} appears in more than one run; pick one.")
+                    seen.add((cfg, r.scenario_id))
+                    cases.append(r)
         configs.sort(key=lambda c: ALL_CONFIGS.index(c) if c in ALL_CONFIGS else 99)
         metrics = _aggregate_metrics(cases, configs)
         metrics["failed_cases"] = []

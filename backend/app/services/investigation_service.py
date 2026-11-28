@@ -305,6 +305,12 @@ def render_markdown_report(inv: Investigation, alert: Alert) -> str:
     lines.append(f"- **Summary:** {critic.get('critique_summary', 'N/A')}")
     if critic.get("benign_explanation_assessment"):
         lines.append(f"- **Benign Hypothesis Assessment:** {critic['benign_explanation_assessment']}")
+    gate = critic.get("adjustment_gate")
+    if gate and gate.get("recommended_verdict"):
+        state_txt = "accepted" if gate.get("accepted") else "rejected"
+        lines.append(
+            f"- **Critic recommendation `{gate['recommended_verdict']}` {state_txt} by evidence gate:** {gate.get('reason')}"
+        )
 
     lines.extend(["", "## 7. Recommended Response Actions (Read-Only Advisory)"])
     for idx, act in enumerate(inv.recommended_actions or [], start=1):

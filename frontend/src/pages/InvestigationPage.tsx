@@ -367,6 +367,23 @@ export const InvestigationPage: React.FC<Props> = ({ investigationId, onApproval
                 </div>
               </div>
 
+              {inv.critic_review?.adjustment_gate?.recommended_verdict && (
+                <div
+                  className={`p-3.5 rounded-lg border ${
+                    inv.critic_review.adjustment_gate.accepted
+                      ? 'bg-cyan-500/5 border-cyan-500/25'
+                      : 'bg-amber-500/5 border-amber-500/25'
+                  }`}
+                >
+                  <div className="text-xs uppercase text-slate-400 mb-1">
+                    Evidence Gate: Critic recommended{' '}
+                    <span className="font-mono">{inv.critic_review.adjustment_gate.recommended_verdict}</span>{' '}
+                    ({inv.critic_review.adjustment_gate.accepted ? 'accepted' : 'rejected'})
+                  </div>
+                  <div className="text-slate-200">{inv.critic_review.adjustment_gate.reason}</div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <div className="p-3.5 rounded-lg bg-soc-surface border border-soc-border">
                   <div className="text-xs uppercase text-slate-400 mb-1.5">Missing Evidence Gaps Identified</div>
