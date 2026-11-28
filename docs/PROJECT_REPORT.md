@@ -32,7 +32,7 @@ the system against a single-prompt LLM and a single tool-using agent on 15 label
 | 2 | Log search, filtering, correlation and timelines | `backend/app/tools/log_tools.py`: `search_authentication_logs`, `search_network_logs`, `search_endpoint_logs`, and `correlate_events_and_build_timeline`, which joins events by user, host, IP and indicators inside a time window and returns a sorted timeline with event IDs (`AUTH-*`, `NET-*`, `END-*`). |
 | 3 | RAG over MITRE ATT&CK and CVE descriptions with a vector DB | `backend/app/rag/knowledge_base.py`: persistent ChromaDB collection of 26 ATT&CK techniques and 12 CVE records (`data/mitre_cve_kb.py`). Uses `all-MiniLM-L6-v2` sentence embeddings when available, with a local TF-IDF embedding fallback so it works offline. The index rebuilds itself when the knowledge base changes. |
 | 4 | Context retrieval and Context Agent | `backend/app/tools/context_tools.py`: user profiles (role, normal hours/locations, approved change tickets, travel notices), asset criticality and open CVEs, and related past alerts. Used by the Context Agent node. |
-| 5 | Critic Agent with evidence checks, gaps, benign explanations and follow-up | `critic_agent_node` first runs a deterministic citation check (every cited ID must have been returned by a tool), then an LLM review of gaps and benign hypotheses. It can request a targeted re-investigation (`reinvestigate_node`), bounded by `MAX_CRITIC_LOOPS`. |
+| 5 | Critic Agent with evidence checks, gaps, benign explanations and follow-up | `critic_agent_node` first runs a deterministic citation check (every cited ID must have been returned by a tool), then an LLM review of gaps and benign hypotheses. It can request a targeted re-investigation (`reinvestigate_node`), bounded by `MAX_CRITIC_LOOPS`. A deterministic evidence gate (`gate_critic_adjustment` in `graph.py`) decides whether the Critic's verdict recommendation reaches the Orchestrator: escalations always pass, a downgrade to "suspicious" needs major evidence gaps or unsupported claims, and a "false positive" needs a retrieved authorization record (approved change, travel notice, scanner allowlist or allowlisted indicator). |
 | 6 | Verdict categories, severity levels, confidence | `backend/app/agents/scoring.py`: verdict/severity normalisation, and a hybrid confidence score (35% LLM self-assessment, 25% evidence breadth, 20% citation grounding, 20% Critic verification) so the score does not rely on the model alone. |
 | 7 | Structured reports and human approval | The Orchestrator synthesises an executive summary, timeline, MITRE/CVE mapping, Critic notes and recommended actions; exported as Markdown (`/api/investigations/{id}/export/markdown`). The HITL policy routes high/critical, suspicious, low-confidence, critic-flagged or hallucination-flagged cases to the **Approvals** page, where an analyst approves, overrides or rejects. |
 | 8 | Evaluation against single-prompt and single-agent baselines | `backend/app/agents/baselines.py` (single prompt, single agent with tools + RAG), plus a no-Critic ablation. `services/evaluation_service.py` runs the benchmark and computes verdict accuracy, false-positive rate, severity agreement, evidence quality, time, tool usage and an error breakdown. `scripts/run_evaluation.py` runs it headless and writes `docs/EVALUATION_REPORT.md`. |
@@ -83,20 +83,22 @@ Ground-truth labels are stored for scoring only and are stripped before any agen
 ## 5. Evaluation
 
 The benchmark compares four configurations: single-prompt LLM, single agent with tools and RAG,
-multi-agent without the Critic (ablation), and the full five-agent system. Each one ran on all 15
-labeled scenarios (60 cases in total, none failed) using Groq `openai/gpt-oss-20b`. Groq's free daily
-token limit split the run across two days. The first three configurations come from run
-`BENCH-A5FADD05` and the full system from run `BENCH-24615124` the next day. The two runs were
-merged with `run_evaluation.py --combine`, which nothing re-runs or estimates. Full results, including
-every case, are in [`EVALUATION_REPORT.md`](EVALUATION_REPORT.md).
+multi-agent without the Critic (ablation), and the full five-agent system with the Critic evidence
+gate. Each one ran on all 15 labeled scenarios (60 cases in total, none failed) using Groq
+`openai/gpt-oss-20b`. Groq's free daily token limit split the work across several runs. The first
+three configurations come from run `BENCH-A5FADD05`. The gated full system comes from runs
+`BENCH-076AB71B` (SCN-BF-01..03, SCN-SL-01) and `BENCH-3E2A3A8D` (the other 11 scenarios). The runs
+were merged with `run_evaluation.py --combine`, which only reads stored results and never re-runs or
+estimates a case. Full results, including every case, are in
+[`EVALUATION_REPORT.md`](EVALUATION_REPORT.md).
 
-| Metric | Single prompt | Single agent | Multi-agent, no Critic | Full system |
+| Metric | Single prompt | Single agent | Multi-agent, no Critic | Full system (gated) |
 |---|---:|---:|---:|---:|
-| Verdict accuracy | 60.0% | 73.3% | 93.3% | 60.0% |
+| Verdict accuracy | 60.0% | 73.3% | 93.3% | 86.7% |
 | False-positive rate (benign) | 33.3% | 0.0% | 0.0% | 0.0% |
-| Severity agreement (exact / ±1) | 66.7% / 93.3% | 73.3% / 100% | 86.7% / 100% | 60.0% / 86.7% |
+| Severity agreement (exact / ±1) | 66.7% / 93.3% | 73.3% / 100% | 86.7% / 100% | 73.3% / 100% |
 | Evidence & report quality (0–100) | 15.0 | 95.2 | 97.3 | 97.9 |
-| Avg investigation time | 2.25 s | 2.32 s | 39.38 s | 68.04 s |
+| Avg investigation time | 2.25 s | 2.32 s | 39.38 s | 64.72 s |
 | Hallucinated citations | 0 | 4 | 1 | 0 |
 | Unnecessary escalations | 3 | 1 | 0 | 0 |
 
@@ -109,17 +111,48 @@ Splitting the work across specialised agents also helped. The multi-agent pipeli
 scored best, with 93.3% verdict accuracy, compared with 73.3% for the single agent, and it cut
 hallucinated citations from 4 to 1.
 
-The Critic ablation does not favour the Critic. With the Critic, the full system had the best evidence
-quality (97.9) and was the only tool-using design with zero hallucinated citations and zero
-unnecessary escalations. However, its verdict accuracy fell to 60.0%, and each case took about 1.7×
-as long (68.0 s against 39.4 s). All six of its errors were downgrades: four confirmed incidents
+### Critic ablation and evidence gate
+
+The first full-system run (`BENCH-24615124`, report in
+[`EVALUATION_REPORT_multi_agent_ungated.md`](EVALUATION_REPORT_multi_agent_ungated.md)) scored only
+60.0% verdict accuracy. In that version the Critic's verdict recommendation always overrode the
+Orchestrator, and the Critic kept downgrading verified incidents on benign hypotheses that no
+retrieved record supported. All six errors were one-step downgrades. Four confirmed incidents
 (SCN-BF-01, SCN-PH-03, SCN-SL-01, SCN-SL-03) were rated "suspicious", and two suspicious cases
-(SCN-PH-02, SCN-SL-02) were rated "false positive". Its weakest category was suspicious login, with 0
-of 3 correct. In this setup, the Critic suppresses unsupported claims but makes the system too
-conservative when it calls verdicts. Two caveats apply. Each configuration ran once on 15 cases with a
-20B model, and the full system ran on a different day from the other three, so run-to-run variance
-cannot be ruled out. Retuning the Critic so that it challenges evidence without automatically lowering
-the verdict, and repeating the runs, are left as future work.
+(SCN-PH-02, SCN-SL-02) were rated "false positive". To fix this we added a deterministic evidence gate,
+`gate_critic_adjustment`. A downgrade to "suspicious" now needs major evidence gaps or unsupported
+claims, a "false positive" needs an authorization record, and escalations always pass. We then reran
+the full system (`BENCH-076AB71B` and `BENCH-3E2A3A8D`, split by Groq's free daily token limit).
+
+| Metric (full system) | Ungated (`BENCH-24615124`) | Gated (`BENCH-076AB71B` + `BENCH-3E2A3A8D`) |
+|---|---:|---:|
+| Verdict accuracy | 60.0% | 86.7% |
+| False-positive rate (benign) | 0.0% | 0.0% |
+| Severity agreement (exact / ±1) | 60.0% / 86.7% | 73.3% / 100% |
+| Evidence & report quality (0–100) | 97.9 | 97.9 |
+| Avg investigation time | 68.04 s | 64.72 s |
+| Avg tool calls | 7.3 | 7.0 |
+| Incorrect classifications | 6 | 2 |
+| Hallucinated citations | 0 | 0 |
+| Unnecessary escalations | 0 | 0 |
+
+The gate ruled on a recommendation in every one of the 15 gated cases. It accepted 9: six escalations
+to "confirmed incident" and three "false positive" verdicts on the benign scenarios, each backed by an
+authorization record. It rejected 6 downgrades to "suspicious", because in each case the Critic had
+verified the evidence and found no major gaps. The two remaining errors are SCN-SL-03 and SCN-PH-01.
+Both are confirmed incidents, and both were rated "suspicious" with medium severity (high expected).
+In both, the gate had already rejected the Critic's downgrade, so the Orchestrator lowered the verdict
+on its own. Its summaries still described confirmed malicious activity.
+
+With the gate, the full system is close to the no-Critic ablation (86.7% against 93.3%). It keeps the
+best evidence quality (97.9) and is the only tool-using design with zero hallucinated citations and
+zero unnecessary escalations. It still costs about 1.6× the time per case (64.7 s against 39.4 s).
+
+**Caveats.** We designed the gate after inspecting the failures on this same 15-scenario benchmark, so
+the gated result is not an independent test of it. A held-out scenario set is needed to confirm that
+the gate generalises. Each configuration ran only once, with a 20B model, and the runs took place on
+different days, so run-to-run variance cannot be ruled out. The difference between 86.7% and 93.3% is
+a single case out of 15.
 
 ## 6. Testing
 
