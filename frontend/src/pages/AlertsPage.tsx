@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Eye, Play, Plus, Search, X } from 'lucide-react'
 import { api } from '../api/client'
 import { CategoryBadge, SeverityBadge, VerdictBadge } from '../components/SeverityBadge'
-import type { AlertCreatePayload, AlertItem, ArchitectureMode, SeverityType } from '../types'
+import type { AlertCreatePayload, AlertItem, ArchitectureMode, KnownEntities, SeverityType } from '../types'
 
 interface Props {
   onStartInvestigation: (alertId: string, mode: ArchitectureMode) => void
@@ -21,6 +21,7 @@ export const AlertsPage: React.FC<Props> = ({ onStartInvestigation, onOpenInvest
   const [previewLogs, setPreviewLogs] = useState<any>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [entities, setEntities] = useState<KnownEntities | null>(null)
   const [form, setForm] = useState({
     title: '',
     category: 'suspicious_login',
@@ -44,6 +45,28 @@ export const AlertsPage: React.FC<Props> = ({ onStartInvestigation, onOpenInvest
   useEffect(() => {
     fetchAlerts()
   }, [category, status])
+
+  // Load known users / hosts / IPs / indicators for the custom-alert dropdowns
+  useEffect(() => {
+    if (showCreateModal && !entities) {
+      api.getKnownEntities().then(setEntities).catch(() => setEntities({ users: [], hosts: [], ips: [], indicators: [] }))
+    }
+  }, [showCreateModal, entities])
+
+  const handleUserChange = (username: string) => {
+    const user = entities?.users.find((u) => u.value === username)
+    const assignedHost = user?.hosts?.[0] || ''
+    setForm((f) => ({ ...f, affected_user: username, affected_host: assignedHost || f.affected_host }))
+  }
+
+  const addIndicator = (value: string) => {
+    if (!value) return
+    setForm((f) => {
+      const current = f.indicatorsText.split(',').map((x) => x.trim()).filter(Boolean)
+      if (current.includes(value)) return f
+      return { ...f, indicatorsText: [...current, value].join(', ') }
+    })
+  }
 
   const openPreview = async (alert: AlertItem) => {
     setPreviewAlert(alert)
@@ -99,7 +122,7 @@ export const AlertsPage: React.FC<Props> = ({ onStartInvestigation, onOpenInvest
         <div>
           <h1 className="text-2xl font-bold text-slate-100">Security Alert Queue</h1>
           <p className="text-sm text-slate-400 mt-0.5">
-            15 labeled multi-source scenarios across all 5 proposal categories plus custom alert submission.
+            One labeled scenario per category (brute force, suspicious login, phishing, PowerShell, benign look-alike), plus your own custom alerts.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -314,7 +337,7 @@ export const AlertsPage: React.FC<Props> = ({ onStartInvestigation, onOpenInvest
         <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
           <form
             onSubmit={handleCreate}
-            className="bg-soc-card border border-soc-border rounded-xl max-w-xl w-full p-5 space-y-4"
+            className="bg-soc-card border border-soc-border rounded-xl max-w-3xl w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-semibold text-slate-100">Submit Custom Security Alert</h3>
@@ -378,44 +401,79 @@ export const AlertsPage: React.FC<Props> = ({ onStartInvestigation, onOpenInvest
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-slate-400 mb-1">Affected User</label>
-                  <input
+                  <select
                     value={form.affected_user}
-                    onChange={(e) => setForm({ ...form, affected_user: e.target.value })}
-                    placeholder="sarah.chen"
+                    onChange={(e) => handleUserChange(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-soc-surface border border-soc-border text-slate-100 font-mono"
-                  />
+                  >
+                    <option value="">— none —</option>
+                    {entities?.users.map((u) => (
+                      <option key={u.value} value={u.value} title={u.label}>
+                        {u.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Affected Host</label>
-                  <input
+                  <select
                     value={form.affected_host}
                     onChange={(e) => setForm({ ...form, affected_host: e.target.value })}
-                    placeholder="WKS-FIN-02"
                     className="w-full px-2.5 py-1.5 rounded-lg bg-soc-surface border border-soc-border text-slate-100 font-mono"
-                  />
+                  >
+                    <option value="">— none —</option>
+                    {entities?.hosts.map((h) => (
+                      <option key={h.value} value={h.value} title={h.label}>
+                        {h.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Source IP</label>
-                  <input
+                  <select
                     value={form.source_ip}
                     onChange={(e) => setForm({ ...form, source_ip: e.target.value })}
-                    placeholder="185.220.101.47"
                     className="w-full px-2.5 py-1.5 rounded-lg bg-soc-surface border border-soc-border text-slate-100 font-mono"
-                  />
+                  >
+                    <option value="">— none —</option>
+                    {entities?.ips.map((ip) => (
+                      <option key={ip.value} value={ip.value} title={ip.label}>
+                        {ip.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
+              {!entities && <div className="text-slate-500">Loading known users, hosts and IPs...</div>}
 
               <div>
                 <label className="block text-slate-400 mb-1">Indicators (comma-separated)</label>
-                <input
-                  value={form.indicatorsText}
-                  onChange={(e) => setForm({ ...form, indicatorsText: e.target.value })}
-                  placeholder="185.220.101.47, powershell.exe, cdn-update-helper.top"
-                  className="w-full px-3 py-1.5 rounded-lg bg-soc-surface border border-soc-border text-slate-100 font-mono"
-                />
+                <div className="flex gap-2">
+                  <input
+                    value={form.indicatorsText}
+                    onChange={(e) => setForm({ ...form, indicatorsText: e.target.value })}
+                    placeholder="185.220.101.47, powershell.exe, cdn-update-helper.top"
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-soc-surface border border-soc-border text-slate-100 font-mono"
+                  />
+                  <select
+                    value=""
+                    onChange={(e) => addIndicator(e.target.value)}
+                    className="w-48 px-2 py-1.5 rounded-lg bg-soc-surface border border-soc-border text-slate-200"
+                  >
+                    <option value="">+ Add known indicator</option>
+                    {form.source_ip && <option value={form.source_ip}>Selected source IP ({form.source_ip})</option>}
+                    {form.affected_host && <option value={form.affected_host}>Selected host ({form.affected_host})</option>}
+                    {entities?.indicators.map((i) => (
+                      <option key={i.value} value={i.value} title={i.label}>
+                        {i.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 

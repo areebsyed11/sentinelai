@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.llm_provider import get_llm_status
 from app.models import Alert, EvaluationRun
@@ -20,13 +21,14 @@ router = APIRouter(prefix="/api/evaluation", tags=["evaluation"])
 
 @router.get("/scenarios")
 def list_evaluation_scenarios(db: Session = Depends(get_db)):
-    """Return metadata for the 15 labeled benchmark scenarios available for evaluation."""
+    """Return metadata for the labeled benchmark scenarios shown in the dashboard (DEMO_SCENARIOS)."""
     alerts = (
         db.query(Alert)
         .filter(Alert.is_benchmark_scenario == True)  # noqa: E712
         .order_by(Alert.id.asc())
         .all()
     )
+    alerts = [a for a in alerts if settings.is_scenario_visible(a.scenario_id, True)]
     return [
         {
             "alert_id": a.id,

@@ -82,19 +82,6 @@ export const EvaluationPage: React.FC<Props> = ({ onOpenInvestigation }) => {
     setSelectedScenarios((prev) => (prev.includes(sid) ? prev.filter((x) => x !== sid) : [...prev, sid]))
   }
 
-  const selectBalancedQuickSet = () => {
-    // Pick 1 from each of the 5 categories (5 scenarios = fast smoke benchmark!)
-    const seen = new Set<string>()
-    const picks: string[] = []
-    for (const sc of scenarios) {
-      if (!seen.has(sc.category)) {
-        seen.add(sc.category)
-        picks.push(sc.scenario_id)
-      }
-    }
-    setSelectedScenarios(picks)
-  }
-
   const handleStart = async () => {
     setError(null)
     if (selectedConfigs.length === 0 || selectedScenarios.length === 0) {
@@ -158,16 +145,10 @@ export const EvaluationPage: React.FC<Props> = ({ onOpenInvestigation }) => {
           <div className="text-sm font-semibold text-slate-100">Launch Real Comparative Benchmark</div>
           <div className="flex items-center gap-2 text-xs">
             <button
-              onClick={selectBalancedQuickSet}
-              className="px-2.5 py-1 rounded bg-soc-surface border border-soc-border hover:border-cyan-500/40 text-cyan-300"
-            >
-              Quick 5-Scenario Set (1 per category)
-            </button>
-            <button
               onClick={() => setSelectedScenarios(scenarios.map((s) => s.scenario_id))}
               className="px-2.5 py-1 rounded bg-soc-surface border border-soc-border hover:border-cyan-500/40 text-slate-200"
             >
-              All 15 Scenarios
+              All Scenarios ({scenarios.length})
             </button>
           </div>
         </div>

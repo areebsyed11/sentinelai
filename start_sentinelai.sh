@@ -10,7 +10,9 @@ if [ ! -f "$ROOT/backend/.env" ]; then
 fi
 
 echo "Starting SentinelAI backend on http://127.0.0.1:8000 ..."
-(cd "$ROOT/backend" && uvicorn app.main:app --host 127.0.0.1 --port 8000) &
+PYTHON=python3
+[ -x "$ROOT/backend/.venv/bin/python" ] && PYTHON="$ROOT/backend/.venv/bin/python"
+(cd "$ROOT/backend" && "$PYTHON" -m uvicorn app.main:app --host 127.0.0.1 --port 8000) &
 BACKEND_PID=$!
 trap 'kill $BACKEND_PID 2>/dev/null' EXIT
 

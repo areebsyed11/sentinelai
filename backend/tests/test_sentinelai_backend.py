@@ -181,8 +181,22 @@ def test_fastapi_endpoints_end_to_end():
         assert h["status"] == "ok"
         assert h["live_containment_enabled"] is False
 
+        from app.config import settings
+
+        demo_ids = settings.demo_scenario_ids
+        n_visible = len(demo_ids) or 15
         alerts = list_alerts(category=None, status=None, search=None, db=db)
-        assert len(alerts) >= 15
+        assert len(alerts) >= n_visible
+        benchmark_shown = {a.scenario_id for a in alerts if a.scenario_id}
+        if demo_ids:
+            assert benchmark_shown == set(demo_ids)
+
+        from app.api.routes_alerts import list_known_entities
+
+        ents = list_known_entities()
+        assert any(u["value"] == "rachel.kim" for u in ents["users"])
+        assert any(h["value"] == "WKS-FIN-02" for h in ents["hosts"])
+        assert any(i["value"] == "185.220.101.47" for i in ents["ips"])
 
         logs = preview_related_logs("ALT-001", db=db)
         assert set(logs["evidence_ids"]) == {"AUTH-1001", "AUTH-1002", "NET-2001"}
@@ -191,10 +205,10 @@ def test_fastapi_endpoints_end_to_end():
         assert len(kb_res["results"]) >= 1
 
         sc = list_evaluation_scenarios(db=db)
-        assert len(sc) == 15
+        assert len(sc) == n_visible
 
         ov = soc_overview_stats(db=db)
-        assert ov["total_alerts"] >= 15
+        assert ov["total_alerts"] >= n_visible
 
         created = create_alert(
             AlertCreate(

@@ -6,6 +6,7 @@ import type {
   EvaluationScenarioMeta,
   InvestigationDetail,
   InvestigationSummary,
+  KnownEntities,
   LLMStatus,
   OverviewStats,
 } from '../types'
@@ -60,6 +61,7 @@ export const api = {
   createAlert: (payload: AlertCreatePayload) =>
     request<AlertItem>('/api/alerts', { method: 'POST', body: JSON.stringify(payload) }),
   getAlertRelatedLogs: (id: string) => request<any>(`/api/alerts/${id}/related-logs`),
+  getKnownEntities: () => request<KnownEntities>('/api/alerts/entities'),
 
   // Investigations
   startInvestigation: (alertId: string, architectureMode: ArchitectureMode = 'multi_agent') =>

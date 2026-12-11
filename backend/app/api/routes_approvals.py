@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Alert, HumanApproval, Investigation
+from app.services.visibility import dashboard_investigations, exclude_benchmark_runs
 from app.schemas import HumanApprovalCreate, HumanApprovalOut, InvestigationDetailOut
 
 router = APIRouter(prefix="/api/approvals", tags=["approvals"])
@@ -19,10 +20,10 @@ def list_approval_queue(
     status: Optional[str] = Query(default="pending", description="pending | approved | modified | rejected | all"),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Investigation).filter(Investigation.requires_human_approval == True)  # noqa: E712
+    query = exclude_benchmark_runs(db.query(Investigation)).filter(Investigation.requires_human_approval == True)  # noqa: E712
     if status and status != "all":
         query = query.filter(Investigation.approval_status == status)
-    items = query.order_by(Investigation.started_at.desc()).all()
+    items = dashboard_investigations(query.order_by(Investigation.started_at.desc()).all(), db)
 
     results: List[InvestigationDetailOut] = []
     for inv in items:

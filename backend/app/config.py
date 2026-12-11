@@ -57,9 +57,23 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # Labeled scenarios shown in the dashboard (Alert Queue, Overview, Evaluation Lab):
+    # one per category. Leave empty in .env (DEMO_SCENARIOS=) to show all 15.
+    demo_scenarios: str = "SCN-BF-01,SCN-SL-01,SCN-PH-02,SCN-PS-01,SCN-BN-02"
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def demo_scenario_ids(self) -> List[str]:
+        return [s.strip().upper() for s in self.demo_scenarios.split(",") if s.strip()]
+
+    def is_scenario_visible(self, scenario_id: str | None, is_benchmark: bool) -> bool:
+        """Custom alerts are always visible; labeled scenarios only if in the demo set (or no set)."""
+        if not is_benchmark or not self.demo_scenario_ids:
+            return True
+        return (scenario_id or "").upper() in self.demo_scenario_ids
 
     @property
     def resolved_chroma_dir(self) -> str:
