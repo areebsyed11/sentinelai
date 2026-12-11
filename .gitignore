@@ -23,3 +23,6 @@ eval_err.txt
 backend/eval_log.txt
 backend/eval_err.txt
 backend/.venv/
+backend/eval_log*.txt
+backend/eval_err*.txt
+backend/critic_diagnosis.json

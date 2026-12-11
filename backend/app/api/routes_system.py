@@ -7,10 +7,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.config import update_runtime_llm_settings
+from app.config import settings, update_runtime_llm_settings
 from app.database import get_db
 from app.llm_provider import get_llm_status, test_llm_connection
 from app.models import Alert, EvaluationRun, Investigation
+from app.services.visibility import dashboard_investigations, exclude_benchmark_runs
 from app.rag.knowledge_base import get_knowledge_base
 from app.schemas import LLMSettingsUpdate
 
@@ -36,8 +37,10 @@ def health_check():
 @router.get("/overview")
 def soc_overview_stats(db: Session = Depends(get_db)):
     """Aggregate real-time KPIs from SQLite for the SOC Overview dashboard."""
-    alerts = db.query(Alert).all()
-    invs = db.query(Investigation).order_by(Investigation.started_at.desc()).all()
+    alerts = [a for a in db.query(Alert).all() if settings.is_scenario_visible(a.scenario_id, bool(a.is_benchmark_scenario))]
+    invs = dashboard_investigations(
+        exclude_benchmark_runs(db.query(Investigation)).order_by(Investigation.started_at.desc()).all(), db
+    )
     pending_approvals = sum(
         1 for i in invs if i.requires_human_approval and i.approval_status == "pending"
     )

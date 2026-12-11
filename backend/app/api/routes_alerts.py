@@ -9,9 +9,11 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.data.seed_data import seed_alerts_in_db
+from app.config import settings
+from app.data.seed_data import load_dataset, seed_alerts_in_db
 from app.database import get_db
 from app.models import Alert, Investigation
+from app.services.visibility import exclude_benchmark_runs
 from app.schemas import AlertCreate, AlertOut
 from app.tools.log_tools import correlate_events_and_build_timeline
 
@@ -20,7 +22,7 @@ router = APIRouter(prefix="/api/alerts", tags=["alerts"])
 
 def _enrich_alert(alert: Alert, db: Session) -> AlertOut:
     latest = (
-        db.query(Investigation)
+        exclude_benchmark_runs(db.query(Investigation))
         .filter(Investigation.alert_id == alert.id)
         .order_by(Investigation.started_at.desc())
         .first()
@@ -48,6 +50,7 @@ def list_alerts(
     if status and status != "all":
         query = query.filter(Alert.status == status)
     alerts = query.order_by(Alert.created_at.desc(), Alert.id.asc()).all()
+    alerts = [a for a in alerts if settings.is_scenario_visible(a.scenario_id, bool(a.is_benchmark_scenario))]
 
     if search and search.strip():
         q = search.strip().lower()
@@ -62,6 +65,47 @@ def list_alerts(
             or q in a.id.lower()
         ]
     return [_enrich_alert(a, db) for a in alerts]
+
+
+@router.get("/entities")
+def list_known_entities():
+    """Known users, hosts, IPs and indicators from the synthetic dataset, for the custom-alert dropdowns."""
+    users = [
+        {
+            "value": u["username"],
+            "label": f"{u['username']} — {u.get('full_name', '')} ({u.get('department', '')})",
+            "hosts": u.get("assigned_hosts", []),
+        }
+        for u in load_dataset("users")
+    ]
+    hosts = [
+        {
+            "value": a["hostname"],
+            "label": f"{a['hostname']} — {a.get('asset_type', '')}, {a.get('criticality', '')} criticality",
+            "ip": a.get("ip_address"),
+        }
+        for a in load_dataset("assets")
+    ]
+
+    iocs = load_dataset("ioc_feed")
+    ip_labels: dict[str, str] = {}
+    for i in iocs:
+        if i.get("type") == "ip":
+            ip_labels[i["indicator"]] = f"{i['indicator']} — {i.get('reputation', '')}: {i.get('category', '')}"
+    for name in ("auth_logs", "network_logs", "endpoint_logs"):
+        for e in load_dataset(name):
+            for key in ("source_ip", "destination_ip"):
+                ip = e.get(key)
+                if ip and ip not in ip_labels:
+                    ip_labels[ip] = f"{ip} — seen in logs"
+    ips = [{"value": ip, "label": label} for ip, label in sorted(ip_labels.items())]
+
+    indicators = [
+        {"value": i["indicator"], "label": f"{i['indicator']} — {i.get('type', '')}, {i.get('reputation', '')}"}
+        for i in iocs
+        if i.get("type") != "ip"
+    ]
+    return {"users": users, "hosts": hosts, "ips": ips, "indicators": indicators}
 
 
 @router.get("/{alert_id}", response_model=AlertOut)

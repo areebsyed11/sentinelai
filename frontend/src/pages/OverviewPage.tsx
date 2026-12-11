@@ -104,7 +104,7 @@ export const OverviewPage: React.FC<Props> = ({
                 LLM API Key Not Configured ({stats.llm.provider} / {stats.llm.model})
               </div>
               <div className="text-xs text-amber-200/80">
-                You can browse all 15 scenarios, inspect correlated logs, and search the ChromaDB RAG KB right now. Add
+                You can browse the labeled scenarios, inspect correlated logs, and search the ChromaDB RAG KB right now. Add
                 your Groq / xAI Grok / Gemini API key (or switch to local Ollama) in Settings to run live AI investigations.
               </div>
             </div>

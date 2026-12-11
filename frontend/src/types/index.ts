@@ -43,6 +43,20 @@ export interface AlertCreatePayload {
   indicators: string[]
 }
 
+export interface EntityOption {
+  value: string
+  label: string
+  hosts?: string[]
+  ip?: string | null
+}
+
+export interface KnownEntities {
+  users: EntityOption[]
+  hosts: EntityOption[]
+  ips: EntityOption[]
+  indicators: EntityOption[]
+}
+
 export interface AgentTraceItem {
   id?: number
   step_order: number

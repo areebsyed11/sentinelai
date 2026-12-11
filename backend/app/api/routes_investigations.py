@@ -14,6 +14,7 @@ from sse_starlette.sse import EventSourceResponse
 from app.database import get_db
 from app.llm_provider import get_llm_status
 from app.models import Alert, Investigation
+from app.services.visibility import dashboard_investigations, exclude_benchmark_runs
 from app.schemas import (
     InvestigationDetailOut,
     InvestigationSummaryOut,
@@ -75,12 +76,12 @@ def list_investigations(
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Investigation)
+    query = exclude_benchmark_runs(db.query(Investigation))
     if alert_id:
         query = query.filter(Investigation.alert_id == alert_id)
     if architecture_mode and architecture_mode != "all":
         query = query.filter(Investigation.architecture_mode == architecture_mode)
-    items = query.order_by(Investigation.started_at.desc()).limit(limit).all()
+    items = dashboard_investigations(query.order_by(Investigation.started_at.desc()).all(), db)[:limit]
     return [_to_summary(i, db) for i in items]
 
 
