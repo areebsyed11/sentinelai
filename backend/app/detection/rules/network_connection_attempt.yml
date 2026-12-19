@@ -1,0 +1,16 @@
+title: Connection Attempt (building block)
+id: dbe5042c-a514-5959-ba26-c407a49f898f
+name: network_connection_attempt
+description: Short TCP connection attempts recorded by the internal firewall. Feeds the port-sweep correlation.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  category: network_connection
+detection:
+  selection:
+    event_action: connection-attempt
+  condition: selection
+level: informational
+tags:
+  - attack.discovery

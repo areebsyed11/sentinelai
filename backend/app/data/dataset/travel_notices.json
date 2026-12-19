@@ -1,0 +1,18 @@
+[
+ {
+  "notice_id": "TRV-318",
+  "username": "david.miller",
+  "destination": "Boston, US",
+  "start": "2026-12-03",
+  "end": "2026-12-04",
+  "purpose": "Board meeting"
+ },
+ {
+  "notice_id": "TRV-322",
+  "username": "omar.farooq",
+  "destination": "Houston, US",
+  "start": "2026-12-08",
+  "end": "2026-12-09",
+  "purpose": "Client visit"
+ }
+]

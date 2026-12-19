@@ -1,0 +1,22 @@
+title: Certutil Used to Download a File
+id: 30c65e45-0738-525d-bf99-f6dea149e556
+description: certutil -urlcache used as a download utility.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    command_line|contains|all:
+      - certutil
+      - urlcache
+  condition: selection
+level: high
+tags:
+  - attack.command_and_control
+  - attack.t1105
+x-sentinel:
+  category: web_compromise
+  summary: "certutil download on {host}: {command_line_short}"

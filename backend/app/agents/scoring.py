@@ -1,215 +1,155 @@
-"""Deterministic citation verification, hybrid confidence scoring, evidence quality, and HITL trigger engine."""
+"""Deterministic post-processing of agent reports: grounding, confidence, HITL and action policy.
+
+Nothing here calls an LLM. It turns a model's :class:`Report` into the final, auditable report:
+
+* **Citation verification** - every cited ID must exist in the evidence ledger (i.e. a tool actually
+  returned it); unknown IDs are flagged as hallucinated.
+* **ATT&CK grounding** - technique IDs must exist in the knowledge base; invented IDs are dropped.
+* **Hybrid confidence** - the model's own confidence blended with citation precision, evidence coverage
+  and the critic's audit.
+* **HITL policy** - decides whether an analyst must approve before any response action.
+* **Action policy** - every action is simulated (read-only sandbox); disruptive ones need approval.
+"""
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import settings
+from app.rag.knowledge_base import get_kb
+from app.tools.runtime import EvidenceLedger
 
-VALID_VERDICTS = {"false_positive", "suspicious", "confirmed_incident"}
-VALID_SEVERITIES = {"low", "medium", "high", "critical"}
-SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
-
-
-def normalize_verdict(raw: Optional[str]) -> str:
-    val = str(raw or "").strip().lower().replace(" ", "_").replace("-", "_")
-    if val in VALID_VERDICTS:
-        return val
-    if "false" in val or "benign" in val:
-        return "false_positive"
-    if "confirm" in val or "incident" in val or "malicious" in val or "true" in val:
-        return "confirmed_incident"
-    return "suspicious"
+ID_RE = re.compile(r"^[A-Z0-9]+-[A-Z0-9-]+$|^T\d{4}(\.\d{3})?$|^CVE-\d{4}-\d{4,7}$", re.I)
 
 
-def normalize_severity(raw: Optional[str]) -> str:
-    val = str(raw or "").strip().lower()
-    if val in VALID_SEVERITIES:
-        return val
-    if "crit" in val:
-        return "critical"
-    if "high" in val:
-        return "high"
-    if "low" in val or "info" in val:
-        return "low"
-    return "medium"
+def normalise_ids(ids: List[str]) -> List[str]:
+    out = []
+    for i in ids or []:
+        s = str(i).strip().strip("[]()'\"`.,;")
+        if s and s not in out:
+            out.append(s)
+    return out
 
 
-def verify_citations(
-    cited_ids: List[str],
-    retrieved_evidence_ids: List[str],
-) -> Dict[str, Any]:
-    """Deterministically verify every cited evidence ID against actually retrieved tool evidence."""
-    valid_pool = {eid.strip().upper() for eid in retrieved_evidence_ids if eid and str(eid).strip()}
-    cleaned_cited = []
+def verify_citations(cited: List[str], ledger: EvidenceLedger) -> Dict[str, Any]:
+    cited = normalise_ids(cited)
+    valid = [c for c in cited if ledger.has(c)]
+    invalid = [c for c in cited if not ledger.has(c)]
+    precision = (len(valid) / len(cited)) if cited else 0.0
+    return {"cited": cited, "valid": valid, "invalid": invalid, "precision": round(precision, 3)}
+
+
+def ground_techniques(techniques: List[Dict[str, Any]], ledger: EvidenceLedger) -> Tuple[List[Dict[str, Any]], List[str]]:
+    kb = get_kb()
+    kept, dropped = [], []
     seen = set()
-    for cid in cited_ids or []:
-        norm = str(cid).strip().upper()
-        if norm and norm not in seen:
-            seen.add(norm)
-            cleaned_cited.append(norm)
+    for t in techniques:
+        tid = str(t.get("id", "")).strip().upper()
+        if not tid or tid in seen:
+            continue
+        rec = kb.get(tid)
+        if not rec or rec["type"] != "attack":
+            dropped.append(tid)
+            continue
+        seen.add(tid)
+        kept.append({"id": rec["id"], "name": rec["title"].split(" ", 1)[1] if " " in rec["title"] else rec["title"],
+                     "tactic": rec["tactic"], "reason": t.get("reason", ""),
+                     "evidence_ids": [e for e in normalise_ids(t.get("evidence_ids", [])) if ledger.has(e)],
+                     "retrieved": ledger.has(rec["id"])})
+    return kept, dropped
 
-    verified = [c for c in cleaned_cited if c in valid_pool]
-    hallucinated = [c for c in cleaned_cited if c not in valid_pool]
 
-    citation_validity_rate = (
-        round(len(verified) / len(cleaned_cited), 4) if cleaned_cited else (1.0 if not valid_pool else 0.0)
-    )
+def hybrid_confidence(model_conf: float, citations: Dict[str, Any], critic: Optional[Dict[str, Any]]) -> Dict[str, float]:
+    model_conf = max(0.0, min(1.0, float(model_conf or 0.0)))
+    precision = citations["precision"]
+    coverage = min(1.0, len(citations["valid"]) / 4.0)
+    critic_score = 1.0
+    if critic:
+        high = sum(1 for i in critic.get("issues", []) if i.get("importance") == "high")
+        med = sum(1 for i in critic.get("issues", []) if i.get("importance") == "medium")
+        critic_score = max(0.3, 1.0 - 0.2 * high - 0.07 * med)
+    value = 0.45 * model_conf + 0.35 * (precision * (0.5 + 0.5 * coverage)) + 0.20 * critic_score
+    return {"value": round(max(0.0, min(1.0, value)), 3), "model": round(model_conf, 3), "citation_precision": precision,
+            "evidence_coverage": round(coverage, 3), "critic": round(critic_score, 3)}
+
+
+def hitl_policy(verdict: str, severity: str, confidence: float, citations: Dict[str, Any],
+                guard_flags: List[Dict[str, Any]], actions: List[Dict[str, Any]]) -> Dict[str, Any]:
+    reasons = []
+    if severity in ("high", "critical"):
+        reasons.append(f"Severity is {severity}: policy requires analyst sign-off.")
+    if verdict == "suspicious":
+        reasons.append("Verdict is suspicious: a human must decide the outcome.")
+    if confidence < settings.hitl_confidence_threshold:
+        reasons.append(f"Confidence {confidence:.0%} is below the {settings.hitl_confidence_threshold:.0%} threshold.")
+    if citations["invalid"]:
+        reasons.append(f"{len(citations['invalid'])} citation(s) could not be verified against retrieved evidence.")
+    if guard_flags:
+        reasons.append(f"{len(guard_flags)} prompt-injection attempt(s) detected in the data.")
+    if any(a.get("impact") == "high" for a in actions):
+        reasons.append("Report recommends disruptive (high-impact) actions.")
+    return {"required": bool(reasons), "reasons": reasons}
+
+
+def finalise_report(report: Dict[str, Any], ledger: EvidenceLedger, critic: Optional[Dict[str, Any]],
+                    guard_flags: List[Dict[str, Any]]) -> Dict[str, Any]:
+    verdict = report.get("verdict", "suspicious")
+    severity = report.get("severity", "medium")
+    if verdict == "false_positive":
+        severity = "low"
+
+    cited: List[str] = []
+    findings = []
+    for f in report.get("key_findings", []):
+        ids = normalise_ids(f.get("evidence_ids", []))
+        cited += ids
+        findings.append({"finding": f.get("finding", ""), "evidence_ids": ids,
+                         "verified_ids": [i for i in ids if ledger.has(i)]})
+    for t in report.get("mitre_techniques", []):
+        cited += normalise_ids(t.get("evidence_ids", []))
+    citations = verify_citations(cited, ledger)
+
+    techniques, dropped = ground_techniques(report.get("mitre_techniques", []), ledger)
+    if verdict == "false_positive":
+        techniques = []
+
+    actions = []
+    for a in report.get("recommended_actions", []):
+        a = dict(a)
+        a["requires_approval"] = a.get("impact") == "high"
+        a["execution"] = "simulated"  # read-only sandbox: nothing is ever executed
+        actions.append(a)
+    if verdict == "false_positive":
+        actions = [a for a in actions if a.get("impact") != "high"]
+
+    conf = hybrid_confidence(report.get("confidence", 0.5), citations, critic)
+    hitl = hitl_policy(verdict, severity, conf["value"], citations, guard_flags, actions)
+
+    evidence = []
+    for eid in citations["valid"]:
+        item = ledger.get(eid)
+        if item:
+            evidence.append({"id": item.id, "kind": item.kind, "title": item.title, "summary": item.summary,
+                             "timestamp": item.timestamp, "retrieved_by": item.agent, "tool": item.tool, "data": item.data})
+    evidence.sort(key=lambda e: (e["timestamp"] is None, e["timestamp"] or "", e["id"]))
 
     return {
-        "total_cited": len(cleaned_cited),
-        "verified_citations": verified,
-        "hallucinated_citations": hallucinated,
-        "hallucinated_count": len(hallucinated),
-        "citation_validity_rate": citation_validity_rate,
-        "retrieved_pool_size": len(valid_pool),
+        "verdict": verdict,
+        "severity": severity,
+        "confidence": conf["value"],
+        "confidence_breakdown": conf,
+        "executive_summary": report.get("executive_summary", ""),
+        "verdict_rationale": report.get("verdict_rationale", ""),
+        "key_findings": findings,
+        "attack_narrative": report.get("attack_narrative", "") if verdict != "false_positive" else "",
+        "mitre_techniques": techniques,
+        "dropped_techniques": dropped,
+        "benign_explanations_considered": report.get("benign_explanations_considered", []),
+        "recommended_actions": actions,
+        "open_questions": report.get("open_questions", []),
+        "citations": citations,
+        "cited_evidence": evidence,
+        "guardrail_flags": guard_flags,
+        "hitl": hitl,
     }
-
-
-def compute_hybrid_confidence(
-    llm_confidence: float,
-    retrieved_sources: Dict[str, int],
-    citation_audit: Dict[str, Any],
-    critic_review: Optional[Dict[str, Any]] = None,
-    architecture_mode: str = "multi_agent",
-) -> Tuple[float, Dict[str, Any]]:
-    """Compute a transparent, explainable hybrid confidence score (0.0 - 1.0)."""
-    llm_c = max(0.1, min(1.0, float(llm_confidence or 0.6)))
-
-    # 1. Evidence breadth score (logs + context + threat intel)
-    has_logs = 1.0 if retrieved_sources.get("logs", 0) > 0 else 0.0
-    has_ctx = 1.0 if retrieved_sources.get("context", 0) > 0 else 0.0
-    has_ti = 1.0 if retrieved_sources.get("threat_intel", 0) > 0 else 0.0
-    evidence_coverage = round((0.45 * has_logs) + (0.30 * has_ctx) + (0.25 * has_ti), 3)
-
-    # 2. Citation grounding score
-    if citation_audit["total_cited"] == 0:
-        citation_grounding = 0.25 if architecture_mode == "single_prompt" else 0.40
-    else:
-        citation_grounding = float(citation_audit["citation_validity_rate"])
-        if citation_audit["hallucinated_count"] > 0:
-            citation_grounding = max(0.0, citation_grounding - 0.15 * citation_audit["hallucinated_count"])
-
-    # 3. Critic verification factor
-    if critic_review and architecture_mode == "multi_agent":
-        status = critic_review.get("evidence_verification_status", "verified")
-        critic_conf = max(0.2, min(1.0, float(critic_review.get("critic_confidence", 0.8))))
-        status_bonus = {"verified": 1.0, "minor_gaps": 0.82, "major_gaps": 0.55}.get(status, 0.8)
-        critic_score = round(0.5 * critic_conf + 0.5 * status_bonus, 3)
-        final = (
-            0.35 * llm_c
-            + 0.25 * evidence_coverage
-            + 0.20 * citation_grounding
-            + 0.20 * critic_score
-        )
-    elif architecture_mode == "single_prompt":
-        critic_score = None
-        # Penalize ungrounded single-prompt confidence slightly for realism & calibration
-        final = 0.55 * llm_c + 0.25 * evidence_coverage + 0.20 * citation_grounding
-    else:
-        critic_score = None
-        final = 0.45 * llm_c + 0.30 * evidence_coverage + 0.25 * citation_grounding
-
-    final_rounded = round(max(0.05, min(0.99, final)), 3)
-    breakdown = {
-        "llm_self_confidence": round(llm_c, 3),
-        "evidence_coverage": evidence_coverage,
-        "citation_grounding": round(citation_grounding, 3),
-        "critic_verification": critic_score,
-        "final_confidence": final_rounded,
-    }
-    return final_rounded, breakdown
-
-
-def compute_evidence_quality(
-    citation_audit: Dict[str, Any],
-    timeline: List[Dict[str, Any]],
-    observed_evidence: List[Dict[str, Any]],
-    recommended_actions: List[Dict[str, Any]],
-    executive_summary: str,
-    expected_evidence_ids: Optional[List[str]] = None,
-) -> Tuple[float, Dict[str, Any]]:
-    """Compute an objective, reproducible Evidence & Report Quality score (0.0 - 100.0)."""
-    # 1. Grounded citation score (0 - 35 pts)
-    if citation_audit["total_cited"] > 0:
-        citation_pts = 35.0 * float(citation_audit["citation_validity_rate"])
-        citation_pts = max(0.0, citation_pts - (8.0 * citation_audit["hallucinated_count"]))
-    else:
-        citation_pts = 0.0
-
-    # 2. Timeline & multi-source correlation score (0 - 25 pts)
-    if timeline:
-        sources = {item.get("source") for item in timeline if item.get("source")}
-        timeline_pts = min(25.0, 13.0 + 4.0 * len(sources) + min(4, len(timeline)))
-    else:
-        timeline_pts = 0.0
-
-    # 3. Observed evidence diversity (logs + context + TI) (0 - 20 pts)
-    ev_types = {e.get("evidence_type") for e in observed_evidence if e.get("evidence_type")}
-    diversity_pts = min(20.0, len(ev_types) * 5.0)
-
-    # 4. Report structure completeness (0 - 20 pts)
-    struct_pts = 0.0
-    if executive_summary and len(executive_summary.strip()) >= 40:
-        struct_pts += 10.0
-    if recommended_actions and len(recommended_actions) >= 1:
-        struct_pts += 10.0
-
-    total = round(min(100.0, citation_pts + timeline_pts + diversity_pts + struct_pts), 1)
-
-    # Optional ground-truth indicator recall (used during evaluation runs)
-    missed_indicators = 0
-    indicator_recall = None
-    if expected_evidence_ids:
-        retrieved_plus_cited = {
-            str(e.get("id", "")).upper() for e in observed_evidence
-        } | set(citation_audit.get("verified_citations", []))
-        expected_upper = [eid.upper() for eid in expected_evidence_ids]
-        found_expected = [eid for eid in expected_upper if eid in retrieved_plus_cited]
-        missed_indicators = len(expected_upper) - len(found_expected)
-        indicator_recall = round(len(found_expected) / len(expected_upper), 3) if expected_upper else 1.0
-        # Blend recall into evaluation quality so missed critical log chains show clearly
-        total = round(0.75 * total + 0.25 * (indicator_recall * 100.0), 1)
-
-    audit = {
-        "evidence_quality_score": total,
-        "citation_points": round(citation_pts, 1),
-        "timeline_points": round(timeline_pts, 1),
-        "diversity_points": round(diversity_pts, 1),
-        "structure_points": round(struct_pts, 1),
-        "missed_indicators": missed_indicators,
-        "indicator_recall": indicator_recall,
-    }
-    return total, audit
-
-
-def evaluate_hitl_requirement(
-    verdict: str,
-    severity: str,
-    confidence_score: float,
-    critic_review: Optional[Dict[str, Any]] = None,
-    citation_audit: Optional[Dict[str, Any]] = None,
-) -> Tuple[bool, List[str]]:
-    """Determine if Human-in-the-Loop approval is required before high-impact recommendations."""
-    reasons: List[str] = []
-
-    if severity in ("high", "critical"):
-        reasons.append(f"Severity classified as {severity.upper()} (mandatory human oversight policy).")
-
-    if confidence_score < settings.hitl_confidence_threshold:
-        reasons.append(
-            f"Confidence score ({confidence_score:.0%}) is below threshold ({settings.hitl_confidence_threshold:.0%})."
-        )
-
-    if verdict == "suspicious":
-        reasons.append("Verdict is SUSPICIOUS (uncertain outcome requires analyst confirmation).")
-
-    if critic_review and critic_review.get("evidence_verification_status") == "major_gaps":
-        reasons.append("Critic Agent flagged major unresolved evidence gaps.")
-
-    if citation_audit and citation_audit.get("hallucinated_count", 0) > 0:
-        reasons.append(
-            f"Automated verifier detected {citation_audit['hallucinated_count']} unsupported citation(s)."
-        )
-
-    return len(reasons) > 0, reasons

@@ -1,0 +1,9 @@
+name: Offline (Ollama) feasibility
+description: >
+  Small open-weight models running locally with no data leaving the machine. Expect long runtimes on a CPU-only
+  laptop; run overnight. Pull the models first: ollama pull qwen2.5:3b && ollama pull llama3.2:3b
+split: dev
+limit: 6
+models: [ollama:qwen2.5:3b, ollama:llama3.2:3b]
+pipelines: [single_agent, multi_agent]
+repeats: 1

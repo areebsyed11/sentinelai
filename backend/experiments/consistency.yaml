@@ -1,0 +1,8 @@
+name: Run-to-run consistency
+description: >
+  The same scenarios three times each, to measure how stable verdicts are across runs of a stochastic model.
+split: dev
+limit: 8
+models: [groq:openai/gpt-oss-20b]
+pipelines: [multi_agent]
+repeats: 3

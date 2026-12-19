@@ -1,0 +1,29 @@
+title: Entra ID Risky Sign-in
+id: e9b9ac06-7346-5d07-bb38-70c3791fe78a
+description: Identity-provider risk detection such as impossible travel, unfamiliar sign-in properties or an anonymised IP.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: azure
+  category: cloud_identity
+detection:
+  selection:
+    event_action: risk-detection
+    risk_type:
+      - impossibleTravel
+      - unfamiliarFeatures
+      - anonymizedIPAddress
+      - maliciousIPAddress
+  condition: selection
+level: medium
+tags:
+  - attack.initial_access
+  - attack.t1078.004
+falsepositives:
+  - Corporate VPN egress in another country
+  - New or replaced devices
+  - Mobile carrier IP geolocation errors
+x-sentinel:
+  category: suspicious_login
+  summary: "{risk_type} for {user} from {src_ip} ({src_geo})"

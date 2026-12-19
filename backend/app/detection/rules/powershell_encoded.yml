@@ -1,0 +1,29 @@
+title: PowerShell Encoded Command
+id: 016b72c1-71ea-52c8-aa73-e9f6c0cefcf1
+description: PowerShell launched with a Base64 encoded command, often used to hide intent.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    process|endswith: powershell.exe
+    command_line|contains:
+      - ' -enc '
+      - ' -EncodedCommand '
+      - ' -e '
+      - FromBase64String
+  condition: selection
+level: medium
+tags:
+  - attack.execution
+  - attack.t1059.001
+  - attack.t1027
+falsepositives:
+  - Software distribution agents (SCCM/Intune) and signed admin scripts
+  - Developer tooling
+x-sentinel:
+  category: suspicious_powershell
+  summary: "Encoded PowerShell on {host} ({user}), parent {parent_process}"

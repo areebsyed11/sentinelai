@@ -1,0 +1,25 @@
+title: Port Sweep from Single Source
+id: 77b2f7d1-2d8f-54ee-889e-f888d0afc90f
+description: Connection attempts to five or more distinct ports from one source within 10 minutes.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+correlation:
+  type: value_count
+  rules:
+    - network_connection_attempt
+  group-by:
+    - src_ip
+  field: dst_port
+  timespan: 10m
+  condition:
+    gte: 5
+level: medium
+tags:
+  - attack.discovery
+  - attack.t1046
+falsepositives:
+  - Authorised vulnerability scanners
+x-sentinel:
+  category: discovery
+  summary: "{distinct} distinct ports probed from {src_ip} within {window}"

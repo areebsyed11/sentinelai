@@ -1,0 +1,319 @@
+[
+ {
+  "ioc_id": "IOC-001",
+  "indicator": "198.51.100.23",
+  "type": "ip",
+  "reputation": "malicious",
+  "confidence": 0.95,
+  "tags": [
+   "tor-exit",
+   "credential-stuffing"
+  ],
+  "source": "Commercial feed",
+  "first_seen": "2026-10-02"
+ },
+ {
+  "ioc_id": "IOC-002",
+  "indicator": "198.51.100.34",
+  "type": "ip",
+  "reputation": "malicious",
+  "confidence": 0.9,
+  "tags": [
+   "brute-force",
+   "botnet"
+  ],
+  "source": "Commercial feed",
+  "first_seen": "2026-11-11"
+ },
+ {
+  "ioc_id": "IOC-003",
+  "indicator": "198.51.100.45",
+  "type": "ip",
+  "reputation": "malicious",
+  "confidence": 0.92,
+  "tags": [
+   "password-spray"
+  ],
+  "source": "ISAC sharing",
+  "first_seen": "2026-11-28"
+ },
+ {
+  "ioc_id": "IOC-004",
+  "indicator": "198.51.100.77",
+  "type": "ip",
+  "reputation": "suspicious",
+  "confidence": 0.55,
+  "tags": [
+   "hosting-provider",
+   "low-reputation-asn"
+  ],
+  "source": "Open-source feed",
+  "first_seen": "2026-09-14"
+ },
+ {
+  "ioc_id": "IOC-005",
+  "indicator": "198.51.100.130",
+  "type": "ip",
+  "reputation": "malicious",
+  "confidence": 0.97,
+  "tags": [
+   "cobalt-strike",
+   "c2"
+  ],
+  "source": "Commercial feed",
+  "first_seen": "2026-11-25"
+ },
+ {
+  "ioc_id": "IOC-006",
+  "indicator": "198.51.100.150",
+  "type": "ip",
+  "reputation": "suspicious",
+  "confidence": 0.6,
+  "tags": [
+   "vps",
+   "anonymizer"
+  ],
+  "source": "Open-source feed",
+  "first_seen": "2026-08-30"
+ },
+ {
+  "ioc_id": "IOC-007",
+  "indicator": "198.51.100.66",
+  "type": "ip",
+  "reputation": "malicious",
+  "confidence": 0.93,
+  "tags": [
+   "exchange-exploitation",
+   "proxylogon"
+  ],
+  "source": "ISAC sharing",
+  "first_seen": "2026-11-29"
+ },
+ {
+  "ioc_id": "IOC-008",
+  "indicator": "cdn-update-helper.top",
+  "type": "domain",
+  "reputation": "malicious",
+  "confidence": 0.94,
+  "tags": [
+   "malware-staging",
+   "powershell-loader"
+  ],
+  "source": "Commercial feed",
+  "first_seen": "2026-11-26"
+ },
+ {
+  "ioc_id": "IOC-009",
+  "indicator": "cdn-docs-sync.top",
+  "type": "domain",
+  "reputation": "malicious",
+  "confidence": 0.9,
+  "tags": [
+   "malware-staging"
+  ],
+  "source": "Commercial feed",
+  "first_seen": "2026-11-30"
+ },
+ {
+  "ioc_id": "IOC-010",
+  "indicator": "hr-benefits-portal.net",
+  "type": "domain",
+  "reputation": "suspicious",
+  "confidence": 0.7,
+  "tags": [
+   "newly-registered",
+   "lookalike"
+  ],
+  "source": "Domain monitoring",
+  "first_seen": "2026-11-27"
+ },
+ {
+  "ioc_id": "IOC-011",
+  "indicator": "micros0ft-login-portal.net",
+  "type": "domain",
+  "reputation": "malicious",
+  "confidence": 0.96,
+  "tags": [
+   "phishing",
+   "credential-harvesting"
+  ],
+  "source": "Commercial feed",
+  "first_seen": "2026-11-18"
+ },
+ {
+  "ioc_id": "IOC-012",
+  "indicator": "securemail-hub.net",
+  "type": "domain",
+  "reputation": "suspicious",
+  "confidence": 0.65,
+  "tags": [
+   "newly-registered"
+  ],
+  "source": "Domain monitoring",
+  "first_seen": "2026-11-29"
+ },
+ {
+  "ioc_id": "IOC-013",
+  "indicator": "dhl-shipment-notice.top",
+  "type": "domain",
+  "reputation": "malicious",
+  "confidence": 0.9,
+  "tags": [
+   "phishing"
+  ],
+  "source": "Commercial feed",
+  "first_seen": "2026-11-22"
+ },
+ {
+  "ioc_id": "IOC-014",
+  "indicator": "198.51.100.210",
+  "type": "ip",
+  "reputation": "malicious",
+  "confidence": 0.88,
+  "tags": [
+   "malware-staging"
+  ],
+  "source": "Commercial feed",
+  "first_seen": "2026-12-01"
+ },
+ {
+  "ioc_id": "IOC-015",
+  "indicator": "mega.nz",
+  "type": "domain",
+  "reputation": "policy",
+  "confidence": 1.0,
+  "tags": [
+   "file-sharing",
+   "unsanctioned-cloud-storage"
+  ],
+  "source": "Corporate web policy",
+  "first_seen": null
+ },
+ {
+  "ioc_id": "IOC-016",
+  "indicator": "transfer.sh",
+  "type": "domain",
+  "reputation": "policy",
+  "confidence": 1.0,
+  "tags": [
+   "file-sharing",
+   "unsanctioned-cloud-storage"
+  ],
+  "source": "Corporate web policy",
+  "first_seen": null
+ },
+ {
+  "ioc_id": "IOC-017",
+  "indicator": "203.0.113.10",
+  "type": "ip",
+  "reputation": "allowlisted",
+  "confidence": 1.0,
+  "tags": [
+   "corporate-egress",
+   "vpn-gateway",
+   "chicago-hq"
+  ],
+  "source": "Corporate asset register",
+  "first_seen": null
+ },
+ {
+  "ioc_id": "IOC-018",
+  "indicator": "203.0.113.25",
+  "type": "ip",
+  "reputation": "allowlisted",
+  "confidence": 1.0,
+  "tags": [
+   "corporate-egress",
+   "new-york-office"
+  ],
+  "source": "Corporate asset register",
+  "first_seen": null
+ },
+ {
+  "ioc_id": "IOC-019",
+  "indicator": "203.0.113.40",
+  "type": "ip",
+  "reputation": "allowlisted",
+  "confidence": 1.0,
+  "tags": [
+   "corporate-egress",
+   "london-office"
+  ],
+  "source": "Corporate asset register",
+  "first_seen": null
+ },
+ {
+  "ioc_id": "IOC-020",
+  "indicator": "10.20.50.10",
+  "type": "ip",
+  "reputation": "allowlisted",
+  "confidence": 1.0,
+  "tags": [
+   "authorized-scanner"
+  ],
+  "source": "Corporate asset register",
+  "first_seen": null
+ },
+ {
+  "ioc_id": "IOC-021",
+  "indicator": "203.0.113.70",
+  "type": "ip",
+  "reputation": "allowlisted",
+  "confidence": 1.0,
+  "tags": [
+   "sanctioned-backup-provider",
+   "backup.offsite-vault.net"
+  ],
+  "source": "Corporate asset register",
+  "first_seen": null
+ },
+ {
+  "ioc_id": "IOC-022",
+  "indicator": "github.com",
+  "type": "domain",
+  "reputation": "benign",
+  "confidence": 0.9,
+  "tags": [
+   "developer-platform"
+  ],
+  "source": "Popularity list",
+  "first_seen": null
+ },
+ {
+  "ioc_id": "IOC-023",
+  "indicator": "registry.npmjs.org",
+  "type": "domain",
+  "reputation": "benign",
+  "confidence": 0.9,
+  "tags": [
+   "package-registry"
+  ],
+  "source": "Popularity list",
+  "first_seen": null
+ },
+ {
+  "ioc_id": "IOC-024",
+  "indicator": "drive.google.com",
+  "type": "domain",
+  "reputation": "policy",
+  "confidence": 1.0,
+  "tags": [
+   "file-sharing",
+   "personal-cloud-storage-not-sanctioned"
+  ],
+  "source": "Corporate web policy",
+  "first_seen": null
+ },
+ {
+  "ioc_id": "IOC-025",
+  "indicator": "198.51.100.180",
+  "type": "ip",
+  "reputation": "suspicious",
+  "confidence": 0.6,
+  "tags": [
+   "bulletproof-hosting"
+  ],
+  "source": "Open-source feed",
+  "first_seen": "2026-11-27"
+ }
+]

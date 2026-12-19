@@ -1,1220 +1,475 @@
-"""Full 5-Agent LangGraph investigation workflow for SentinelAI.
+"""LangGraph orchestration of SentinelAI's investigation pipelines.
 
-Agents:
-  1. Orchestrator Agent (planning, delegation, final synthesis & structured report)
-  2. Log Analyst Agent (read-only auth/network/endpoint log correlation & timeline)
-  3. Context Agent (user profile, asset criticality, approved changes/travel, past alerts)
-  4. Threat Intelligence Agent (ChromaDB RAG for MITRE ATT&CK & CVEs + IOC lookup)
-  5. Critic Agent (evidence citation verification, gap detection, benign hypothesis review,
-     and conditional re-investigation loop)
+Pipelines (all share the same deterministic finalisation, human review and response tail):
+
+``multi_agent`` (full system)
+    plan -> supervisor <-> {log_analyst, context, threat_intel} -> critic -(follow-ups)-> supervisor ... -> synthesize
+    The Orchestrator plans hypotheses and tasks, then acts as a *supervisor* that routes dynamically: after
+    each specialist returns it decides (LLM) which specialist to dispatch next or to finish. Specialists are
+    ReAct tool-using agents sharing an evidence ledger (blackboard). The Critic audits the findings and can
+    send targeted follow-up tasks back (reflection loop) before the Orchestrator synthesises the report.
+``multi_agent_no_critic``
+    Same, without the critic/reflection loop (ablation).
+``single_agent``
+    One generalist ReAct agent with every tool.
+``single_prompt``
+    One LLM call on the alert alone (no tools, no retrieval) - the naive baseline.
+
+Tail: finalize (citation verification, ATT&CK grounding, hybrid confidence, HITL policy) -> human_review
+(LangGraph ``interrupt()`` that pauses the graph until an analyst approves; state is checkpointed in SQLite so
+it survives restarts) -> respond (simulated, read-only response actions).
 """
 
 from __future__ import annotations
 
 import json
-import time
-from typing import Any, Callable, Dict, List, Optional
+import sqlite3
+import threading
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional, TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import interrupt
 
-from app.agents.prompts import (
-    CONTEXT_AGENT_PROMPT,
-    CRITIC_AGENT_PROMPT,
-    LOG_ANALYST_PROMPT,
-    ORCHESTRATOR_PLAN_PROMPT,
-    ORCHESTRATOR_SYNTHESIS_PROMPT,
-    THREAT_INTEL_PROMPT,
-)
-from app.agents.scoring import (
-    compute_evidence_quality,
-    compute_hybrid_confidence,
-    evaluate_hitl_requirement,
-    normalize_severity,
-    normalize_verdict,
-    verify_citations,
-)
-from app.agents.state import InvestigationState
+from app.agents import prompts
+from app.agents.react import run_tool_agent
+from app.agents.schemas import CriticReview, Findings, Plan, Report, RouteDecision
+from app.agents.scoring import finalise_report, verify_citations
 from app.config import settings
-from app.llm_provider import invoke_json_llm
-from app.tools.context_tools import (
-    get_asset_context,
-    get_related_past_alerts,
-    get_user_context,
-)
-from app.tools.log_tools import (
-    correlate_events_and_build_timeline,
-    search_authentication_logs,
-    search_endpoint_logs,
-    search_network_logs,
-)
-from app.tools.threat_intel_tools import (
-    lookup_ioc_reputation,
-    query_cve_rag,
-    query_mitre_attack_rag,
-)
+from app.llm.runtime import UsageMeter, agent_scope, structured
+from app.tools.registry import ALL_TOOLS, CONTEXT_TOOLS, INTEL_TOOLS, LOG_TOOLS
+from app.tools.runtime import EvidenceLedger, ToolContext
+
+PIPELINES = ["single_prompt", "single_agent", "multi_agent_no_critic", "multi_agent"]
+PIPELINE_LABELS = {
+    "single_prompt": "Single prompt (no tools)",
+    "single_agent": "Single ReAct agent (all tools)",
+    "multi_agent_no_critic": "Multi-agent, no critic",
+    "multi_agent": "Multi-agent + critic (SentinelAI)",
+}
+SPECIALISTS = {
+    "log_analyst": (prompts.LOG_ANALYST, LOG_TOOLS),
+    "context": (prompts.CONTEXT, CONTEXT_TOOLS),
+    "threat_intel": (prompts.THREAT_INTEL, INTEL_TOOLS),
+}
 
 
-def _emit(state: InvestigationState, event_type: str, payload: Dict[str, Any]) -> None:
-    cb = state.get("event_callback")
-    if cb:
-        try:
-            cb({"event": event_type, "investigation_id": state.get("investigation_id"), **payload})
-        except Exception:
-            pass
+class InvState(TypedDict, total=False):
+    investigation_id: str
+    pipeline: str
+    interactive: bool
+    alert: Dict[str, Any]
+    models: Dict[str, str]
+    plan: Dict[str, Any]
+    task_queue: List[Dict[str, Any]]
+    current_task: Optional[Dict[str, Any]]
+    completed: List[Dict[str, Any]]
+    dispatches: int
+    critic_reviews: List[Dict[str, Any]]
+    needs_rereview: bool
+    route_log: List[Dict[str, Any]]
+    next: str
+    raw_report: Dict[str, Any]
+    report: Dict[str, Any]
+    decision: Dict[str, Any]
+    status: str
 
 
-def _add_trace(
-    state: InvestigationState,
-    agent_name: str,
-    action_type: str,
-    summary: str,
-    tool_name: Optional[str] = None,
-    tool_input: Optional[Dict[str, Any]] = None,
-    tool_output_preview: Optional[Dict[str, Any]] = None,
-    evidence_ids: Optional[List[str]] = None,
-    duration_ms: int = 0,
-) -> Dict[str, Any]:
-    traces = list(state.get("traces", []))
-    step_order = int(state.get("step_counter", 0)) + 1
-    entry = {
-        "step_order": step_order,
-        "agent_name": agent_name,
-        "action_type": action_type,
-        "summary": summary,
-        "tool_name": tool_name,
-        "tool_input": tool_input,
-        "tool_output_preview": tool_output_preview,
-        "evidence_ids": evidence_ids or [],
-        "duration_ms": duration_ms,
+# ---------------------------------------------------------------------------
+# Per-run (non-serialisable) resources
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Run:
+    ctx: ToolContext
+    meter: UsageMeter
+    emit: Callable[[str, Dict[str, Any]], None]
+    extra: Dict[str, Any] = field(default_factory=dict)
+
+
+RUNS: Dict[str, Run] = {}
+_runs_lock = threading.Lock()
+
+
+def register_run(inv_id: str, run: Run) -> None:
+    with _runs_lock:
+        RUNS[inv_id] = run
+
+
+def get_run(state: InvState) -> Run:
+    inv = state["investigation_id"]
+    with _runs_lock:
+        if inv not in RUNS:  # e.g. resumed after a restart: tools are no longer needed
+            RUNS[inv] = Run(ctx=ToolContext(alert=state.get("alert", {}), ledger=EvidenceLedger()), meter=UsageMeter(),
+                            emit=lambda k, d: None)
+        return RUNS[inv]
+
+
+def drop_run(inv_id: str) -> None:
+    with _runs_lock:
+        RUNS.pop(inv_id, None)
+
+
+# ---------------------------------------------------------------------------
+# Briefs passed to agents
+# ---------------------------------------------------------------------------
+
+def _j(obj: Any, limit: int = 6000) -> str:
+    return json.dumps(obj, default=str, ensure_ascii=False, separators=(",", ":"))[:limit]
+
+
+def alert_brief(alert: Dict[str, Any]) -> str:
+    view = {k: alert.get(k) for k in ("alert_id", "title", "severity", "first_seen", "last_seen", "entities")}
+    view["default_tool_window"] = alert.get("default_window")
+    view["detections"] = alert.get("detections", [])
+    view["triggering_events"] = alert.get("triggering_events", [])
+    return "SIEM ALERT:\n" + _j(view, 6500)
+
+
+def cited_ids(completed: List[Dict[str, Any]]) -> List[str]:
+    out: List[str] = []
+    for c in completed:
+        f = c.get("findings") or {}
+        for o in f.get("observations", []):
+            for i in o.get("evidence_ids", []):
+                if i not in out:
+                    out.append(i)
+    return out
+
+
+def ledger_digest(run: "Run", first: List[str], limit: int = 45) -> List[Dict[str, str]]:
+    """Ledger entries for the critic/synthesiser: cited items first, then the rest, truncated."""
+    order = {eid: i for i, eid in enumerate(first)}
+    items = sorted(run.ctx.ledger.items(), key=lambda it: (0 if it.id in order else 1, order.get(it.id, 0)))
+    return [{"id": i.id, "kind": i.kind, "summary": i.summary[:150]} for i in items[:limit]]
+
+
+def findings_digest(completed: List[Dict[str, Any]], detail: bool = True) -> List[Dict[str, Any]]:
+    out = []
+    for c in completed:
+        f = c["findings"]
+        item = {"agent": c["agent"], "objective": c["objective"], "summary": f.get("summary", "")}
+        if detail:
+            item["observations"] = [{"claim": o["claim"], "evidence_ids": o.get("evidence_ids", []),
+                                     "supports": o.get("supports")} for o in f.get("observations", [])][:8]
+            if f.get("mitre_techniques"):
+                item["mitre_techniques"] = [{"id": t["id"], "reason": t.get("reason", "")} for t in f["mitre_techniques"]]
+            if f.get("open_questions"):
+                item["open_questions"] = f["open_questions"][:4]
+        out.append(item)
+    return out
+
+
+def _model(state: InvState, role: str) -> str:
+    return (state.get("models") or {}).get(role) or settings.model_for(role)
+
+
+# ---------------------------------------------------------------------------
+# Nodes
+# ---------------------------------------------------------------------------
+
+def node_plan(state: InvState) -> Dict[str, Any]:
+    run = get_run(state)
+    run.emit("agent_start", {"agent": "orchestrator", "phase": "plan"})
+    with agent_scope("orchestrator"):
+        plan = structured(_model(state, "orchestrator"), prompts.PLANNER, alert_brief(state["alert"]), Plan)
+    data = plan.model_dump()
+    run.emit("plan", data)
+    run.emit("agent_finish", {"agent": "orchestrator", "phase": "plan", "summary": plan.alert_assessment})
+    return {"plan": data, "task_queue": [{**t, "source": "plan"} for t in data["tasks"]], "dispatches": 0,
+            "completed": [], "critic_reviews": [], "route_log": []}
+
+
+def node_supervisor(state: InvState) -> Dict[str, Any]:
+    run = get_run(state)
+    queue = list(state.get("task_queue") or [])
+    completed = state.get("completed") or []
+    dispatches = int(state.get("dispatches") or 0)
+    critic_on = state["pipeline"] == "multi_agent"
+    have_review = bool(state.get("critic_reviews"))
+    route_log = list(state.get("route_log") or [])
+
+    forced = [t for t in queue if t.get("source") == "critic"]
+    if forced:
+        t = forced[0]
+        queue.remove(t)
+        route_log.append({"next": t["agent"], "reason": "Critic follow-up", "objective": t["objective"]})
+        run.emit("route", route_log[-1])
+        return {"current_task": t, "task_queue": queue, "next": t["agent"], "route_log": route_log}
+    if state.get("needs_rereview"):
+        nxt = "critic" if settings.critic_rereview else "synthesize"
+        reason = "Follow-ups complete; returning to the critic." if nxt == "critic" else "Critic follow-ups complete."
+        route_log.append({"next": nxt, "reason": reason})
+        run.emit("route", route_log[-1])
+        return {"next": nxt, "needs_rereview": False, "route_log": route_log}
+
+    def finish(reason: str) -> Dict[str, Any]:
+        nxt = "critic" if critic_on and not have_review else "synthesize"
+        route_log.append({"next": nxt, "reason": reason})
+        run.emit("route", route_log[-1])
+        return {"next": nxt, "task_queue": queue, "route_log": route_log}
+
+    if dispatches >= settings.max_supervisor_dispatches:
+        return finish(f"Dispatch budget ({settings.max_supervisor_dispatches}) reached.")
+    if queue:
+        # Planned work runs in order without an LLM call; the supervisor re-plans only once the plan is exhausted.
+        t = queue.pop(0)
+        route_log.append({"next": t["agent"], "reason": "Planned task" if completed else "First planned task",
+                          "objective": t["objective"]})
+        run.emit("route", route_log[-1])
+        return {"current_task": t, "task_queue": queue, "next": t["agent"], "route_log": route_log}
+    if sum(1 for r in route_log if r.get("source") == "supervisor-llm") >= 2:
+        return finish("The supervisor has already extended the plan twice.")
+
+    brief = {
+        "alert": {k: state["alert"].get(k) for k in ("alert_id", "title", "entities", "first_seen")},
+        "hypotheses": (state.get("plan") or {}).get("hypotheses", []),
+        "planned_tasks_not_done": [{"agent": t["agent"], "objective": t["objective"]} for t in queue],
+        "findings_so_far": findings_digest(completed),
+        "dispatches_left": settings.max_supervisor_dispatches - dispatches,
     }
-    traces.append(entry)
-    _emit(state, "agent_step", entry)
-    return {"traces": traces, "step_counter": step_order}
+    with agent_scope("orchestrator"):
+        decision = structured(_model(state, "orchestrator"), prompts.ROUTER, _j(brief, 9000), RouteDecision)
+    if decision.next == "finish":
+        route_log.append({"next": "finish", "reason": decision.reason, "source": "supervisor-llm"})
+        return finish(decision.reason)
+    objective = decision.objective.strip()
+    for t in queue:
+        if t["agent"] == decision.next:
+            queue.remove(t)
+            objective = objective or t["objective"]
+            break
+    task = {"agent": decision.next, "objective": objective or "Continue the investigation.", "source": "router"}
+    route_log.append({"next": decision.next, "reason": decision.reason, "objective": task["objective"],
+                      "source": "supervisor-llm"})
+    run.emit("route", route_log[-1])
+    return {"current_task": task, "task_queue": queue, "next": decision.next, "route_log": route_log}
 
 
-def _merge_evidence(
-    existing: List[Dict[str, Any]],
-    existing_ids: List[str],
-    new_items: List[Dict[str, Any]],
-) -> tuple[List[Dict[str, Any]], List[str]]:
-    by_id = {item["id"]: item for item in existing}
-    id_set = list(existing_ids)
-    for item in new_items:
-        eid = str(item["id"]).strip()
-        if eid and eid not in by_id:
-            by_id[eid] = item
-            id_set.append(eid)
-    return list(by_id.values()), id_set
+def _specialist_node(role: str) -> Callable[[InvState], Dict[str, Any]]:
+    system, tools = SPECIALISTS[role]
 
-
-# =====================================================================
-# Node 1: Orchestrator Planning & Delegation
-# =====================================================================
-def orchestrator_plan_node(state: InvestigationState) -> Dict[str, Any]:
-    t0 = time.perf_counter()
-    alert = state["alert"]
-    _emit(state, "agent_active", {"agent_name": "Orchestrator Agent", "phase": "planning"})
-
-    user_prompt = (
-        f"Incoming Security Alert:\n{json.dumps(alert, separators=(',', ':'))}\n\n"
-        "Create an investigation plan and delegate tasks to the Log Analyst, Context, and Threat Intelligence agents."
-    )
-    plan_data = invoke_json_llm(ORCHESTRATOR_PLAN_PROMPT, user_prompt)
-    plan_steps = plan_data.get("investigation_plan") or [
-        "Correlate authentication, network, and endpoint logs around alert entities.",
-        "Retrieve user profile, asset criticality, approved maintenance/travel context, and past alerts.",
-        "Check IOC reputation and retrieve relevant MITRE ATT&CK techniques and CVEs via RAG.",
-        "Audit evidence completeness and benign hypotheses via Critic Agent before final report.",
-    ]
-    delegated = plan_data.get("delegated_tasks") or {
-        "log_analyst": "Correlate all logs around the alert user, host, and IPs.",
-        "context_agent": "Check user profile, asset criticality, change tickets, travel, and past alerts.",
-        "threat_intel": "Evaluate IOC reputation and retrieve MITRE ATT&CK and CVE context via RAG.",
-    }
-    dur_ms = int((time.perf_counter() - t0) * 1000)
-
-    trace_upd = _add_trace(
-        state,
-        agent_name="Orchestrator Agent",
-        action_type="plan",
-        summary=f"Created {len(plan_steps)}-step investigation plan and delegated tasks to 3 specialist agents.",
-        tool_output_preview={
-            "plan": plan_steps,
-            "initial_hypotheses": plan_data.get("initial_hypotheses", []),
-        },
-        duration_ms=dur_ms,
-    )
-    return {
-        "investigation_plan": plan_steps,
-        "delegated_tasks": delegated,
-        **trace_upd,
-    }
-
-
-# =====================================================================
-# Node 2: Log Analyst Agent
-# =====================================================================
-def log_analyst_node(state: InvestigationState) -> Dict[str, Any]:
-    t0 = time.perf_counter()
-    alert = state["alert"]
-    task = state.get("delegated_tasks", {}).get("log_analyst", "Correlate all related security logs.")
-    _emit(state, "agent_active", {"agent_name": "Log Analyst Agent", "phase": "log_analysis"})
-
-    traces = list(state.get("traces", []))
-    step_counter = int(state.get("step_counter", 0))
-    tool_calls = int(state.get("tool_calls_count", 0))
-    evidence = list(state.get("observed_evidence", []))
-    evidence_ids = list(state.get("retrieved_evidence_ids", []))
-
-    # Tool 1: Multi-source correlation & timeline construction
-    t_tool = time.perf_counter()
-    corr_input = {
-        "user": alert.get("affected_user"),
-        "host": alert.get("affected_host"),
-        "source_ip": alert.get("source_ip"),
-        "destination_ip": alert.get("destination_ip"),
-        "indicators": alert.get("indicators", []),
-        "reference_timestamp": alert.get("timestamp"),
-        "window_hours": 0.5,
-    }
-    corr_out = correlate_events_and_build_timeline(**corr_input)
-    tool_calls += 1
-    step_counter += 1
-    tr1 = {
-        "step_order": step_counter,
-        "agent_name": "Log Analyst Agent",
-        "action_type": "tool_call",
-        "summary": (
-            f"Correlated {corr_out['correlated_count']} log events across "
-            f"Auth ({corr_out['sources_breakdown']['authentication']}), "
-            f"Network ({corr_out['sources_breakdown']['network']}), "
-            f"Endpoint ({corr_out['sources_breakdown']['endpoint']})."
-        ),
-        "tool_name": "correlate_events_and_build_timeline",
-        "tool_input": corr_input,
-        "tool_output_preview": {
-            "correlated_count": corr_out["correlated_count"],
-            "sources_breakdown": corr_out["sources_breakdown"],
-            "observed_iocs": corr_out["observed_iocs"],
-        },
-        "evidence_ids": corr_out["evidence_ids"],
-        "duration_ms": int((time.perf_counter() - t_tool) * 1000),
-    }
-    traces.append(tr1)
-    _emit(state, "agent_step", tr1)
-
-    new_ev = [
-        {
-            "id": item["event_id"],
-            "evidence_type": f"{item['source']}_log",
-            "source_agent": "Log Analyst Agent",
-            "timestamp": item["timestamp"],
-            "title": f"[{item['source'].upper()}] {item.get('host') or 'unknown'} / {item.get('user') or 'unknown'}",
-            "summary": item["summary"],
-            "raw": item["raw"],
-        }
-        for item in corr_out["timeline"]
-    ]
-    evidence, evidence_ids = _merge_evidence(evidence, evidence_ids, new_ev)
-
-    # Tool 2 (optional broader check if correlation found 0 events, e.g., custom submitted alert)
-    extra_events = []
-    if corr_out["correlated_count"] == 0:
-        t_tool2 = time.perf_counter()
-        kw = (alert.get("indicators") or [alert.get("affected_user") or alert.get("affected_host") or ""])[0]
-        auth_extra = search_authentication_logs(keyword=kw or None, limit=5)
-        net_extra = search_network_logs(keyword=kw or None, limit=5)
-        end_extra = search_endpoint_logs(keyword=kw or None, limit=5)
-        tool_calls += 3
-        extra_events = auth_extra["events"] + net_extra["events"] + end_extra["events"]
-        step_counter += 1
-        tr_ex = {
-            "step_order": step_counter,
-            "agent_name": "Log Analyst Agent",
-            "action_type": "tool_call",
-            "summary": f"Ran broadened log searches across Auth/Network/Endpoint; found {len(extra_events)} event(s).",
-            "tool_name": "search_logs_broad",
-            "tool_input": {"keyword": kw},
-            "tool_output_preview": {"count": len(extra_events)},
-            "evidence_ids": [e["event_id"] for e in extra_events],
-            "duration_ms": int((time.perf_counter() - t_tool2) * 1000),
-        }
-        traces.append(tr_ex)
-        _emit(state, "agent_step", tr_ex)
-        evidence, evidence_ids = _merge_evidence(
-            evidence,
-            evidence_ids,
-            [
-                {
-                    "id": e["event_id"],
-                    "evidence_type": f"{e['log_type']}_log",
-                    "source_agent": "Log Analyst Agent",
-                    "timestamp": e["timestamp"],
-                    "title": f"[{e['log_type'].upper()}] {e.get('host') or 'unknown'}",
-                    "summary": e.get("details", ""),
-                    "raw": e,
-                }
-                for e in extra_events
-            ],
-        )
-
-    # LLM Analysis over exact retrieved logs (compact schema for fast TPM-friendly inference)
-    t_llm = time.perf_counter()
-    compact_timeline = [
-        {
-            "event_id": item["event_id"],
-            "timestamp": item["timestamp"],
-            "source": item["source"],
-            "host": item.get("host"),
-            "user": item.get("user"),
-            "summary": item["summary"],
-            "raw_key_fields": {
-                k: v
-                for k, v in (item.get("raw") or {}).items()
-                if k in ("event_code", "source_ip", "destination_ip", "destination_domain", "action", "status", "process_name", "parent_process", "command_line", "script_signed", "bytes_out", "geo", "auth_method")
-            },
-        }
-        for item in corr_out["timeline"]
-    ]
-    prompt_payload = {
-        "delegated_task": task,
-        "alert": alert,
-        "correlated_timeline": compact_timeline,
-        "observed_iocs": corr_out["observed_iocs"],
-        "extra_logs": extra_events[:4],
-    }
-    findings = invoke_json_llm(LOG_ANALYST_PROMPT, json.dumps(prompt_payload, separators=(",", ":")))
-    step_counter += 1
-    tr2 = {
-        "step_order": step_counter,
-        "agent_name": "Log Analyst Agent",
-        "action_type": "analysis",
-        "summary": findings.get("summary", "Completed forensic log correlation."),
-        "tool_output_preview": {
-            "assessment": findings.get("assessment"),
-            "attack_progression_detected": findings.get("attack_progression_detected"),
-            "suspicious_indicators": findings.get("suspicious_indicators", []),
-            "benign_signals": findings.get("benign_signals", []),
-        },
-        "evidence_ids": findings.get("cited_evidence_ids", []),
-        "duration_ms": int((time.perf_counter() - t_llm) * 1000),
-    }
-    traces.append(tr2)
-    _emit(state, "agent_step", tr2)
-
-    return {
-        "timeline": corr_out["timeline"],
-        "observed_iocs": corr_out["observed_iocs"],
-        "observed_evidence": evidence,
-        "retrieved_evidence_ids": evidence_ids,
-        "log_analyst_findings": findings,
-        "traces": traces,
-        "step_counter": step_counter,
-        "tool_calls_count": tool_calls,
-    }
-
-
-# =====================================================================
-# Node 3: Context Agent
-# =====================================================================
-def context_agent_node(state: InvestigationState) -> Dict[str, Any]:
-    alert = state["alert"]
-    task = state.get("delegated_tasks", {}).get("context_agent", "Retrieve user, asset, and historical context.")
-    _emit(state, "agent_active", {"agent_name": "Context Agent", "phase": "context_retrieval"})
-
-    traces = list(state.get("traces", []))
-    step_counter = int(state.get("step_counter", 0))
-    tool_calls = int(state.get("tool_calls_count", 0))
-    evidence = list(state.get("observed_evidence", []))
-    evidence_ids = list(state.get("retrieved_evidence_ids", []))
-
-    # Tool 1: User profile & authorized changes/travel
-    t1 = time.perf_counter()
-    user_ctx = get_user_context(alert.get("affected_user"))
-    tool_calls += 1
-    step_counter += 1
-    tr_u = {
-        "step_order": step_counter,
-        "agent_name": "Context Agent",
-        "action_type": "tool_call",
-        "summary": (
-            f"Retrieved user profile for '{alert.get('affected_user')}'"
-            if user_ctx["found"]
-            else f"No corporate directory entry for '{alert.get('affected_user')}'."
-        ),
-        "tool_name": "get_user_context",
-        "tool_input": {"username": alert.get("affected_user")},
-        "tool_output_preview": user_ctx.get("profile") or {"message": user_ctx.get("message")},
-        "evidence_ids": user_ctx["evidence_ids"],
-        "duration_ms": int((time.perf_counter() - t1) * 1000),
-    }
-    traces.append(tr_u)
-    _emit(state, "agent_step", tr_u)
-
-    if user_ctx["found"] and user_ctx["profile"]:
-        p = user_ctx["profile"]
-        evidence, evidence_ids = _merge_evidence(
-            evidence,
-            evidence_ids,
-            [
-                {
-                    "id": p["user_id"],
-                    "evidence_type": "user_context",
-                    "source_agent": "Context Agent",
-                    "timestamp": alert.get("timestamp"),
-                    "title": f"User Profile: {p['full_name']} ({p['role']})",
-                    "summary": f"Dept: {p['department']} | Privilege: {p['privilege_level']} | Notes: {p['risk_notes']}",
-                    "raw": p,
-                }
-            ],
-        )
-
-    # Tool 2: Asset profile (check affected_host AND source_ip to catch scanner/VPN assets)
-    t2 = time.perf_counter()
-    asset_ctx = get_asset_context(
-        hostname=alert.get("affected_host"),
-        ip_address=alert.get("source_ip"),
-    )
-    tool_calls += 1
-    step_counter += 1
-    tr_a = {
-        "step_order": step_counter,
-        "agent_name": "Context Agent",
-        "action_type": "tool_call",
-        "summary": f"Retrieved {asset_ctx['count']} asset inventory record(s) for host/IP.",
-        "tool_name": "get_asset_context",
-        "tool_input": {
-            "hostname": alert.get("affected_host"),
-            "ip_address": alert.get("source_ip"),
-        },
-        "tool_output_preview": {"assets": asset_ctx["assets"]},
-        "evidence_ids": asset_ctx["evidence_ids"],
-        "duration_ms": int((time.perf_counter() - t2) * 1000),
-    }
-    traces.append(tr_a)
-    _emit(state, "agent_step", tr_a)
-
-    for a in asset_ctx["assets"]:
-        evidence, evidence_ids = _merge_evidence(
-            evidence,
-            evidence_ids,
-            [
-                {
-                    "id": a["asset_id"],
-                    "evidence_type": "asset_context",
-                    "source_agent": "Context Agent",
-                    "timestamp": alert.get("timestamp"),
-                    "title": f"Asset: {a['hostname']} (Criticality: {a['criticality'].upper()})",
-                    "summary": f"OS: {a['os']} | Open CVEs: {', '.join(a['known_cves']) or 'None'} | {a['notes']}",
-                    "raw": a,
-                }
-            ],
-        )
-
-    # Tool 3: Related historical alerts
-    t3 = time.perf_counter()
-    hist_ctx = get_related_past_alerts(
-        username=alert.get("affected_user"),
-        hostname=alert.get("affected_host"),
-        source_ip=alert.get("source_ip"),
-    )
-    tool_calls += 1
-    step_counter += 1
-    tr_h = {
-        "step_order": step_counter,
-        "agent_name": "Context Agent",
-        "action_type": "tool_call",
-        "summary": f"Found {hist_ctx['count']} related historical alert(s).",
-        "tool_name": "get_related_past_alerts",
-        "tool_input": {
-            "username": alert.get("affected_user"),
-            "hostname": alert.get("affected_host"),
-            "source_ip": alert.get("source_ip"),
-        },
-        "tool_output_preview": {"historical_alerts": hist_ctx["historical_alerts"]},
-        "evidence_ids": hist_ctx["evidence_ids"],
-        "duration_ms": int((time.perf_counter() - t3) * 1000),
-    }
-    traces.append(tr_h)
-    _emit(state, "agent_step", tr_h)
-
-    for h in hist_ctx["historical_alerts"]:
-        evidence, evidence_ids = _merge_evidence(
-            evidence,
-            evidence_ids,
-            [
-                {
-                    "id": h["history_id"],
-                    "evidence_type": "historical_alert",
-                    "source_agent": "Context Agent",
-                    "timestamp": h["date"],
-                    "title": f"Past Alert ({h['resolution']}): {h['title']}",
-                    "summary": h["notes"],
-                    "raw": h,
-                }
-            ],
-        )
-
-    # LLM context assessment
-    t_llm = time.perf_counter()
-    payload = {
-        "delegated_task": task,
-        "alert": alert,
-        "user_context": user_ctx,
-        "asset_context": asset_ctx,
-        "historical_alerts": hist_ctx,
-        "log_summary": state.get("log_analyst_findings", {}).get("summary", ""),
-    }
-    findings = invoke_json_llm(CONTEXT_AGENT_PROMPT, json.dumps(payload, separators=(",", ":")))
-    # Carry discovered asset CVEs cleanly for the Threat Intel Agent
-    asset_cves = sorted(
-        {cve for a in asset_ctx["assets"] for cve in a.get("known_cves", [])}
-    )
-    findings["discovered_asset_cves"] = asset_cves
-
-    step_counter += 1
-    tr_llm = {
-        "step_order": step_counter,
-        "agent_name": "Context Agent",
-        "action_type": "analysis",
-        "summary": findings.get("summary", "Completed user and asset context assessment."),
-        "tool_output_preview": {
-            "asset_criticality": findings.get("asset_criticality"),
-            "has_approved_authorization": findings.get("has_approved_authorization"),
-            "authorization_details": findings.get("authorization_details"),
-            "context_verdict_hint": findings.get("context_verdict_hint"),
-        },
-        "evidence_ids": findings.get("cited_evidence_ids", []),
-        "duration_ms": int((time.perf_counter() - t_llm) * 1000),
-    }
-    traces.append(tr_llm)
-    _emit(state, "agent_step", tr_llm)
-
-    return {
-        "observed_evidence": evidence,
-        "retrieved_evidence_ids": evidence_ids,
-        "context_findings": findings,
-        "traces": traces,
-        "step_counter": step_counter,
-        "tool_calls_count": tool_calls,
-    }
-
-
-# =====================================================================
-# Node 4: Threat Intelligence Agent (RAG + IOC Lookup)
-# =====================================================================
-def threat_intel_node(state: InvestigationState) -> Dict[str, Any]:
-    alert = state["alert"]
-    task = state.get("delegated_tasks", {}).get("threat_intel", "Retrieve IOC reputation, MITRE ATT&CK, and CVE context.")
-    _emit(state, "agent_active", {"agent_name": "Threat Intelligence Agent", "phase": "threat_intel"})
-
-    traces = list(state.get("traces", []))
-    step_counter = int(state.get("step_counter", 0))
-    tool_calls = int(state.get("tool_calls_count", 0))
-    evidence = list(state.get("observed_evidence", []))
-    evidence_ids = list(state.get("retrieved_evidence_ids", []))
-
-    observed_iocs = state.get("observed_iocs", {})
-    ioc_candidates = list(
-        {
-            *(alert.get("indicators", []) or []),
-            *(observed_iocs.get("ips", []) or []),
-            *(observed_iocs.get("domains", []) or []),
-            *([alert["source_ip"]] if alert.get("source_ip") else []),
-            *([alert["destination_ip"]] if alert.get("destination_ip") else []),
-        }
-    )
-
-    # Tool 1: IOC reputation lookup
-    t1 = time.perf_counter()
-    ioc_out = lookup_ioc_reputation(ioc_candidates)
-    tool_calls += 1
-    step_counter += 1
-    tr_ioc = {
-        "step_order": step_counter,
-        "agent_name": "Threat Intelligence Agent",
-        "action_type": "tool_call",
-        "summary": f"Checked {ioc_out['checked_count']} indicator(s); matched {ioc_out['matched_count']} in threat feed/allowlist.",
-        "tool_name": "lookup_ioc_reputation",
-        "tool_input": {"indicators": ioc_candidates},
-        "tool_output_preview": {"matches": ioc_out["matches"]},
-        "evidence_ids": ioc_out["evidence_ids"],
-        "duration_ms": int((time.perf_counter() - t1) * 1000),
-    }
-    traces.append(tr_ioc)
-    _emit(state, "agent_step", tr_ioc)
-
-    for m in ioc_out["matches"]:
-        evidence, evidence_ids = _merge_evidence(
-            evidence,
-            evidence_ids,
-            [
-                {
-                    "id": m["ioc_id"],
-                    "evidence_type": "ioc_reputation",
-                    "source_agent": "Threat Intelligence Agent",
-                    "timestamp": alert.get("timestamp"),
-                    "title": f"IOC {m['indicator']} — {m['reputation'].upper()}",
-                    "summary": f"{m['category']} (Source: {m['source']}, Confidence: {m['confidence']})",
-                    "raw": m,
-                }
-            ],
-        )
-
-    # Build rich semantic RAG query from alert + correlated logs
-    log_summary = state.get("log_analyst_findings", {}).get("summary", "")
-    log_inds = " ".join(state.get("log_analyst_findings", {}).get("suspicious_indicators", []))
-    procs = " ".join(observed_iocs.get("processes", []))
-    rag_query = f"{alert.get('title', '')} {alert.get('description', '')} {log_summary} {log_inds} {procs}".strip()
-
-    # Tool 2: MITRE ATT&CK ChromaDB RAG search
-    t2 = time.perf_counter()
-    mitre_out = query_mitre_attack_rag(query=rag_query, top_k=5)
-    tool_calls += 1
-    step_counter += 1
-    tr_m = {
-        "step_order": step_counter,
-        "agent_name": "Threat Intelligence Agent",
-        "action_type": "tool_call",
-        "summary": f"Retrieved {mitre_out['count']} MITRE ATT&CK techniques from ChromaDB ({mitre_out['embedding_backend']}).",
-        "tool_name": "query_mitre_attack_rag",
-        "tool_input": {"query": rag_query[:220], "top_k": 5},
-        "tool_output_preview": {
-            "hits": [
-                {"id": r["doc_id"], "title": r["title"], "score": r["similarity_score"]}
-                for r in mitre_out["results"]
-            ]
-        },
-        "evidence_ids": mitre_out["evidence_ids"],
-        "duration_ms": int((time.perf_counter() - t2) * 1000),
-    }
-    traces.append(tr_m)
-    _emit(state, "agent_step", tr_m)
-
-    for r in mitre_out["results"]:
-        evidence, evidence_ids = _merge_evidence(
-            evidence,
-            evidence_ids,
-            [
-                {
-                    "id": r["doc_id"],
-                    "evidence_type": "mitre_rag",
-                    "source_agent": "Threat Intelligence Agent",
-                    "timestamp": alert.get("timestamp"),
-                    "title": r["title"],
-                    "summary": f"Tactic: {r['tactic']} (Similarity: {r['similarity_score']}) — {r['snippet'][:220]}",
-                    "raw": r["details"],
-                }
-            ],
-        )
-
-    # Tool 3: CVE ChromaDB RAG search + exact lookup for asset CVEs
-    explicit_cves = list(
-        set(observed_iocs.get("cves_mentioned", []) or [])
-        | set(state.get("context_findings", {}).get("discovered_asset_cves", []) or [])
-    )
-    t3 = time.perf_counter()
-    cve_out = query_cve_rag(query=rag_query, explicit_cve_ids=explicit_cves, top_k=3)
-    tool_calls += 1
-    step_counter += 1
-    tr_c = {
-        "step_order": step_counter,
-        "agent_name": "Threat Intelligence Agent",
-        "action_type": "tool_call",
-        "summary": f"Retrieved {cve_out['count']} CVE records from ChromaDB RAG (explicit CVEs checked: {explicit_cves or 'none'}).",
-        "tool_name": "query_cve_rag",
-        "tool_input": {"query": rag_query[:180], "explicit_cve_ids": explicit_cves, "top_k": 3},
-        "tool_output_preview": {
-            "hits": [
-                {"id": r["doc_id"], "title": r["title"], "score": r["similarity_score"]}
-                for r in cve_out["results"]
-            ]
-        },
-        "evidence_ids": cve_out["evidence_ids"],
-        "duration_ms": int((time.perf_counter() - t3) * 1000),
-    }
-    traces.append(tr_c)
-    _emit(state, "agent_step", tr_c)
-
-    for r in cve_out["results"]:
-        evidence, evidence_ids = _merge_evidence(
-            evidence,
-            evidence_ids,
-            [
-                {
-                    "id": r["doc_id"],
-                    "evidence_type": "cve_rag",
-                    "source_agent": "Threat Intelligence Agent",
-                    "timestamp": alert.get("timestamp"),
-                    "title": r["title"],
-                    "summary": f"Severity: {r['severity'].upper()} (Similarity: {r['similarity_score']}) — {r['snippet'][:220]}",
-                    "raw": r["details"],
-                }
-            ],
-        )
-
-    # LLM threat intelligence synthesis (compact RAG snippets to stay well within free-tier TPM)
-    t_llm = time.perf_counter()
-    payload = {
-        "delegated_task": task,
-        "alert": {k: alert.get(k) for k in ("alert_id", "title", "category", "description", "affected_user", "affected_host", "source_ip", "indicators")},
-        "log_summary": state.get("log_analyst_findings", {}).get("summary", ""),
-        "log_indicators": state.get("log_analyst_findings", {}).get("suspicious_indicators", []),
-        "context_summary": {
-            "has_approved_authorization": state.get("context_findings", {}).get("has_approved_authorization"),
-            "authorization_details": state.get("context_findings", {}).get("authorization_details"),
-            "asset_cves": explicit_cves,
-        },
-        "ioc_reputation_results": ioc_out["matches"],
-        "mitre_rag_results": [
-            {"doc_id": r["doc_id"], "title": r["title"], "tactic": r["tactic"], "score": r["similarity_score"], "snippet": r["snippet"][:200]}
-            for r in mitre_out["results"]
-        ],
-        "cve_rag_results": [
-            {"doc_id": r["doc_id"], "title": r["title"], "severity": r["severity"], "score": r["similarity_score"], "snippet": r["snippet"][:200]}
-            for r in cve_out["results"]
-        ],
-    }
-    findings = invoke_json_llm(THREAT_INTEL_PROMPT, json.dumps(payload, separators=(",", ":")))
-    step_counter += 1
-    tr_llm = {
-        "step_order": step_counter,
-        "agent_name": "Threat Intelligence Agent",
-        "action_type": "analysis",
-        "summary": findings.get("summary", "Completed Threat Intelligence & RAG mapping."),
-        "tool_output_preview": {
-            "ioc_assessment": findings.get("ioc_assessment"),
-            "threat_level": findings.get("threat_level"),
-            "matched_mitre": [
-                m.get("technique_id") if isinstance(m, dict) else str(m)
-                for m in (findings.get("matched_mitre_techniques") or [])
-            ],
-            "matched_cves": [
-                c.get("cve_id") if isinstance(c, dict) else str(c)
-                for c in (findings.get("matched_cves") or [])
-            ],
-        },
-        "evidence_ids": findings.get("cited_evidence_ids", []),
-        "duration_ms": int((time.perf_counter() - t_llm) * 1000),
-    }
-    traces.append(tr_llm)
-    _emit(state, "agent_step", tr_llm)
-
-    return {
-        "observed_evidence": evidence,
-        "retrieved_evidence_ids": evidence_ids,
-        "threat_intel_findings": findings,
-        "traces": traces,
-        "step_counter": step_counter,
-        "tool_calls_count": tool_calls,
-    }
-
-
-# =====================================================================
-# Node 5: Critic Agent (Verification, Gap Check, Benign Challenge)
-# =====================================================================
-def critic_agent_node(state: InvestigationState) -> Dict[str, Any]:
-    if not state.get("enable_critic", True):
-        return {
-            "critic_review": {
-                "skipped": True,
-                "critique_summary": "Critic Agent disabled (multi_agent_no_critic ablation mode).",
-            },
-            "needs_reinvestigation": False,
-        }
-
-    t0 = time.perf_counter()
-    _emit(state, "agent_active", {"agent_name": "Critic Agent", "phase": "critique"})
-
-    round_num = int(state.get("reinvestigation_round", 0))
-    max_loops = int(state.get("max_critic_loops", settings.max_critic_loops))
-
-    # Deterministic citation check across all specialist outputs BEFORE LLM critique
-    specialist_citations = (
-        list(state.get("log_analyst_findings", {}).get("cited_evidence_ids", []) or [])
-        + list(state.get("context_findings", {}).get("cited_evidence_ids", []) or [])
-        + list(state.get("threat_intel_findings", {}).get("cited_evidence_ids", []) or [])
-    )
-    det_audit = verify_citations(
-        cited_ids=specialist_citations,
-        retrieved_evidence_ids=state.get("retrieved_evidence_ids", []),
-    )
-
-    payload = {
-        "alert": {k: state["alert"].get(k) for k in ("alert_id", "title", "category", "description", "affected_user", "affected_host", "source_ip")},
-        "reinvestigation_round": round_num,
-        "max_critic_loops": max_loops,
-        "deterministic_citation_audit": det_audit,
-        "retrieved_evidence_ids": state.get("retrieved_evidence_ids", []),
-        "observed_evidence_summaries": [
-            {"id": e["id"], "type": e["evidence_type"], "title": e["title"], "summary": e["summary"][:140]}
-            for e in state.get("observed_evidence", [])
-        ],
-        "log_analyst_findings": state.get("log_analyst_findings", {}),
-        "context_findings": state.get("context_findings", {}),
-        "threat_intel_findings": state.get("threat_intel_findings", {}),
-    }
-
-    review = invoke_json_llm(CRITIC_AGENT_PROMPT, json.dumps(payload, separators=(",", ":")))
-    review["deterministic_citation_audit"] = det_audit
-    review["round"] = round_num
-
-    # Enforce hard loop limit so graph always terminates cleanly
-    requested_reinv = bool(review.get("needs_reinvestigation", False))
-    requests = review.get("reinvestigation_requests", []) or []
-    will_reinvestigate = requested_reinv and len(requests) > 0 and round_num < max_loops
-    review["needs_reinvestigation"] = will_reinvestigate
-
-    dur_ms = int((time.perf_counter() - t0) * 1000)
-    trace_upd = _add_trace(
-        state,
-        agent_name="Critic Agent",
-        action_type="critique",
-        summary=review.get("critique_summary", "Completed independent evidence verification."),
-        tool_output_preview={
-            "verification_status": review.get("evidence_verification_status"),
-            "hallucinated_citations": det_audit["hallucinated_citations"],
-            "benign_explanation_assessment": review.get("benign_explanation_assessment"),
-            "recommended_verdict": review.get("recommended_verdict_adjustment"),
-            "recommended_severity": review.get("recommended_severity_adjustment"),
-            "needs_reinvestigation": will_reinvestigate,
-        },
-        evidence_ids=det_audit["verified_citations"],
-        duration_ms=dur_ms,
-    )
-
-    return {
-        "critic_review": review,
-        "needs_reinvestigation": will_reinvestigate,
-        "reinvestigation_requests": requests if will_reinvestigate else [],
-        **trace_upd,
-    }
-
-
-# =====================================================================
-# Node 5b: Targeted Re-Investigation (Triggered by Critic if Gap Found)
-# =====================================================================
-def reinvestigate_node(state: InvestigationState) -> Dict[str, Any]:
-    t0 = time.perf_counter()
-    requests = state.get("reinvestigation_requests", [])
-    round_num = int(state.get("reinvestigation_round", 0)) + 1
-    _emit(state, "agent_active", {"agent_name": "Orchestrator Agent", "phase": "reinvestigate"})
-
-    traces = list(state.get("traces", []))
-    step_counter = int(state.get("step_counter", 0))
-    tool_calls = int(state.get("tool_calls_count", 0))
-    evidence = list(state.get("observed_evidence", []))
-    evidence_ids = list(state.get("retrieved_evidence_ids", []))
-    alert = state["alert"]
-
-    followup_notes: List[str] = []
-
-    for req in requests[:2]:
-        if isinstance(req, dict):
-            target = str(req.get("target_agent", "")).lower()
-            query = str(req.get("query", "")).strip()
+    def node(state: InvState) -> Dict[str, Any]:
+        run = get_run(state)
+        task = state["current_task"] or {"objective": "Investigate the alert.", "source": "router"}
+        run.emit("agent_start", {"agent": role, "objective": task["objective"], "source": task.get("source")})
+        others = findings_digest(state.get("completed") or [], detail=False)
+        brief = (f"{alert_brief(state['alert'])}\n\nHYPOTHESES: {_j((state.get('plan') or {}).get('hypotheses', []), 1500)}"
+                 f"\n\nFINDINGS FROM OTHER AGENTS: {_j(others, 2500)}"
+                 f"\n\nYOUR OBJECTIVE: {task['objective']}")
+        findings, stats = run_tool_agent(agent=role, spec=_model(state, role), system=system, task=brief, tools=tools,
+                                         finish_schema=Findings, finish_name="submit_findings",
+                                         max_steps=settings.max_specialist_steps, emit=run.emit)
+        entry = {"agent": role, "objective": task["objective"], "source": task.get("source"),
+                 "findings": findings.model_dump(), "stats": stats}
+        run.emit("agent_finish", {"agent": role, "summary": findings.summary, "stats": stats,
+                                  "observations": findings.model_dump()["observations"],
+                                  "mitre_techniques": findings.model_dump()["mitre_techniques"]})
+        queue = state.get("task_queue") or []
+        upd: Dict[str, Any] = {"completed": (state.get("completed") or []) + [entry], "current_task": None}
+        if task.get("source") == "critic":
+            upd["needs_rereview"] = not any(t.get("source") == "critic" for t in queue)
         else:
-            query = str(req).strip()
-            low_q = query.lower()
-            if any(w in low_q for w in ("user", "asset", "ticket", "travel", "history")):
-                target = "context"
-            elif any(w in low_q for w in ("log", "auth", "network", "endpoint", "process", "event")):
-                target = "log"
-            else:
-                target = "threat_intel"
+            upd["dispatches"] = int(state.get("dispatches") or 0) + 1
+        return upd
 
-        if "log" in target:
-            # Run wider 48h log check across all sources
-            res = correlate_events_and_build_timeline(
-                user=alert.get("affected_user"),
-                host=alert.get("affected_host"),
-                source_ip=alert.get("source_ip"),
-                destination_ip=alert.get("destination_ip"),
-                indicators=alert.get("indicators", []),
-                reference_timestamp=alert.get("timestamp"),
-                window_hours=48,
-            )
-            tool_calls += 1
-            new_ev = [
-                {
-                    "id": item["event_id"],
-                    "evidence_type": f"{item['source']}_log",
-                    "source_agent": "Log Analyst Agent (Follow-up)",
-                    "timestamp": item["timestamp"],
-                    "title": f"[{item['source'].upper()}] {item.get('host') or 'unknown'}",
-                    "summary": item["summary"],
-                    "raw": item["raw"],
-                }
-                for item in res["timeline"]
-            ]
-            evidence, evidence_ids = _merge_evidence(evidence, evidence_ids, new_ev)
-            followup_notes.append(f"Widened log correlation (48h) for '{query}': {res['correlated_count']} event(s).")
-
-        elif "context" in target:
-            extra_asset = get_asset_context(
-                hostname=alert.get("affected_host"),
-                ip_address=alert.get("destination_ip") or alert.get("source_ip"),
-            )
-            tool_calls += 1
-            for a in extra_asset["assets"]:
-                evidence, evidence_ids = _merge_evidence(
-                    evidence,
-                    evidence_ids,
-                    [
-                        {
-                            "id": a["asset_id"],
-                            "evidence_type": "asset_context",
-                            "source_agent": "Context Agent (Follow-up)",
-                            "timestamp": alert.get("timestamp"),
-                            "title": f"Asset: {a['hostname']} (Criticality: {a['criticality'].upper()})",
-                            "summary": a["notes"],
-                            "raw": a,
-                        }
-                    ],
-                )
-            followup_notes.append(f"Follow-up context lookup for '{query}': {extra_asset['count']} asset(s) verified.")
-
-        else:
-            mitre_f = query_mitre_attack_rag(query=query or alert.get("description", ""), top_k=3)
-            cve_f = query_cve_rag(query=query or alert.get("description", ""), top_k=2)
-            tool_calls += 2
-            for r in mitre_f["results"] + cve_f["results"]:
-                evidence, evidence_ids = _merge_evidence(
-                    evidence,
-                    evidence_ids,
-                    [
-                        {
-                            "id": r["doc_id"],
-                            "evidence_type": f"{r['source_type']}_rag",
-                            "source_agent": "Threat Intelligence Agent (Follow-up)",
-                            "timestamp": alert.get("timestamp"),
-                            "title": r["title"],
-                            "summary": r["snippet"][:220],
-                            "raw": r["details"],
-                        }
-                    ],
-                )
-            followup_notes.append(
-                f"Follow-up RAG retrieval for '{query}': {mitre_f['count']} MITRE + {cve_f['count']} CVE hits."
-            )
-
-    step_counter += 1
-    tr = {
-        "step_order": step_counter,
-        "agent_name": "Orchestrator Agent",
-        "action_type": "reinvestigate",
-        "summary": f"Executed Critic follow-up round #{round_num}: " + " | ".join(followup_notes),
-        "tool_output_preview": {"followup_notes": followup_notes},
-        "evidence_ids": evidence_ids[-6:],
-        "duration_ms": int((time.perf_counter() - t0) * 1000),
-    }
-    traces.append(tr)
-    _emit(state, "agent_step", tr)
-
-    return {
-        "reinvestigation_round": round_num,
-        "needs_reinvestigation": False,
-        "observed_evidence": evidence,
-        "retrieved_evidence_ids": evidence_ids,
-        "traces": traces,
-        "step_counter": step_counter,
-        "tool_calls_count": tool_calls,
-    }
+    node.__name__ = f"node_{role}"
+    return node
 
 
-# =====================================================================
-# Critic adjustment evidence gate (deterministic)
-# =====================================================================
-_VERDICT_RANK = {"false_positive": 0, "suspicious": 1, "confirmed_incident": 2}
-
-
-def gate_critic_adjustment(state: InvestigationState) -> Dict[str, Any]:
-    """Decide whether the Critic's verdict/severity recommendation may influence the final report.
-
-    The Critic is a reviewer, not a judge: its recommendation is passed to the Orchestrator only when
-    it is backed by evidence. Rules:
-      * Escalations (to confirmed_incident) are always passed on: under-escalation is the costlier
-        error and HITL review applies to them anyway.
-      * A false_positive recommendation needs an authorization record: the Context Agent found an
-        approved change/travel/scanner authorization, or Threat Intel found the indicator allowlisted.
-      * A recommendation of "suspicious" (a possible downgrade) needs a substantive problem: major
-        evidence gaps or unsupported claims. Verified evidence with only minor gaps is not enough.
-    A rejected recommendation is removed so the Orchestrator decides from the specialist evidence.
-    """
-    review = dict(state.get("critic_review") or {})
-    if not review or review.get("skipped"):
-        return review
-
-    rec_v = normalize_verdict(review.get("recommended_verdict_adjustment")) if review.get(
-        "recommended_verdict_adjustment"
-    ) else None
-    ctx = state.get("context_findings", {}) or {}
-    ti = state.get("threat_intel_findings", {}) or {}
-    pool = {str(e).upper() for e in state.get("retrieved_evidence_ids", [])}
-    support = [str(i) for i in (review.get("adjustment_evidence_ids") or []) if str(i).upper() in pool]
-    status = str(review.get("evidence_verification_status", "")).lower()
-    unsupported = [c for c in (review.get("unsupported_claims") or []) if c]
-
-    accepted, reason = True, "No verdict recommendation to gate."
-    if rec_v == "confirmed_incident":
-        reason = "Escalation recommendations are always considered."
-    elif rec_v == "false_positive":
-        authorized = bool(ctx.get("has_approved_authorization")) or str(ti.get("ioc_assessment", "")).lower() == "benign_allowlisted"
-        accepted = authorized
-        reason = (
-            "Benign verdict backed by an authorization record (approved change/travel/scanner or allowlisted indicator)."
-            if authorized
-            else "Rejected: no retrieved authorization record supports a false-positive verdict."
-        )
-    elif rec_v == "suspicious":
-        substantive = status == "major_gaps" or bool(unsupported)
-        accepted = substantive
-        reason = (
-            "Accepted: Critic reported major evidence gaps or unsupported claims."
-            if substantive
-            else "Rejected: evidence was verified without major gaps, so a downgrade is not justified."
-        )
-
-    review["adjustment_gate"] = {
-        "recommended_verdict": rec_v,
-        "accepted": accepted,
-        "reason": reason,
-        "verified_support_ids": support,
-    }
-    if not accepted:
-        review.pop("recommended_verdict_adjustment", None)
-        review.pop("recommended_severity_adjustment", None)
-    return review
-
-
-# =====================================================================
-# Node 6: Orchestrator Final Synthesis
-# =====================================================================
-def orchestrator_synthesize_node(state: InvestigationState) -> Dict[str, Any]:
-    t0 = time.perf_counter()
-    _emit(state, "agent_active", {"agent_name": "Orchestrator Agent", "phase": "synthesis"})
-
-    gated_review = gate_critic_adjustment(state) if state.get("enable_critic", True) else state.get("critic_review", {})
+def node_critic(state: InvState) -> Dict[str, Any]:
+    run = get_run(state)
+    reviews = list(state.get("critic_reviews") or [])
+    round_no = len(reviews)
+    run.emit("agent_start", {"agent": "critic", "round": round_no + 1})
+    completed = state.get("completed") or []
+    cited = [i for c in completed for o in c["findings"].get("observations", []) for i in o.get("evidence_ids", [])]
+    audit = verify_citations(cited, run.ctx.ledger)
+    can_follow_up = round_no < settings.max_critic_loops
     payload = {
-        "alert": state["alert"],
-        "retrieved_evidence_ids": state.get("retrieved_evidence_ids", []),
-        "log_analyst_findings": state.get("log_analyst_findings", {}),
-        "context_findings": state.get("context_findings", {}),
-        "threat_intel_findings": state.get("threat_intel_findings", {}),
-        "critic_review": gated_review,
+        "alert": alert_brief(state["alert"]),
+        "hypotheses": (state.get("plan") or {}).get("hypotheses", []),
+        "findings": findings_digest(completed),
+        "automated_citation_check": {"invalid_ids": audit["invalid"], "precision": audit["precision"]},
+        "prompt_injection_flags": [{k: f.get(k) for k in ("record_id", "field", "excerpt")} for f in run.ctx.guard_flags][:6],
+        "evidence_ledger": ledger_digest(run, cited, 40),
+        "max_follow_ups": settings.max_critic_followups if can_follow_up else 0,
     }
-    synth = invoke_json_llm(ORCHESTRATOR_SYNTHESIS_PROMPT, json.dumps(payload, separators=(",", ":")))
+    with agent_scope("critic"):
+        review = structured(_model(state, "critic"), prompts.CRITIC, _j(payload, 14000), CriticReview)
+    data = review.model_dump()
+    data["citation_audit"] = audit
+    data["round"] = round_no + 1
+    data["follow_ups"] = data["follow_ups"][: settings.max_critic_followups] if can_follow_up else []
+    reviews.append(data)
+    run.emit("critic_review", data)
+    run.emit("agent_finish", {"agent": "critic", "summary": review.assessment, "leaning": review.leaning})
+    if data["follow_ups"]:
+        queue = list(state.get("task_queue") or []) + [{**t, "source": "critic"} for t in data["follow_ups"]]
+        return {"critic_reviews": reviews, "task_queue": queue, "next": "supervisor"}
+    return {"critic_reviews": reviews, "next": "synthesize"}
 
-    verdict = normalize_verdict(synth.get("verdict"))
-    severity = normalize_severity(synth.get("severity"))
-    if verdict == "false_positive":
-        severity = "low"
 
-    executive_summary = str(
-        synth.get("executive_summary")
-        or state.get("log_analyst_findings", {}).get("summary")
-        or "Investigation completed."
-    )
-    recommended_actions = synth.get("recommended_actions") or [
-        {
-            "action": "Review observed evidence and document triage closure.",
-            "priority": "medium",
-            "impact_level": "low",
-            "rationale": "Standard SOC documentation requirement.",
-        }
-    ]
-
-    # Collect cited IDs & run deterministic citation verification
-    cited_ids = list(synth.get("cited_evidence_ids", []) or [])
-    if not cited_ids:
-        cited_ids = (
-            list(state.get("log_analyst_findings", {}).get("cited_evidence_ids", []) or [])
-            + list(state.get("context_findings", {}).get("cited_evidence_ids", []) or [])
-            + list(state.get("threat_intel_findings", {}).get("cited_evidence_ids", []) or [])
-        )
-
-    citation_audit = verify_citations(
-        cited_ids=cited_ids,
-        retrieved_evidence_ids=state.get("retrieved_evidence_ids", []),
-    )
-
-    # Filter MITRE & CVE references strictly against retrieved RAG pool so zero ungrounded IDs slip through
-    valid_pool = {eid.upper() for eid in state.get("retrieved_evidence_ids", [])}
-    raw_mitre = state.get("threat_intel_findings", {}).get("matched_mitre_techniques", []) or []
-    raw_cves = state.get("threat_intel_findings", {}).get("matched_cves", []) or []
-
-    mitre_techniques = (
-        []
-        if verdict == "false_positive"
-        else [
-            m
-            for m in raw_mitre
-            if isinstance(m, dict) and str(m.get("technique_id", "")).upper() in valid_pool
-        ]
-    )
-    cve_references = (
-        []
-        if verdict == "false_positive"
-        else [
-            c
-            for c in raw_cves
-            if isinstance(c, dict) and str(c.get("cve_id", "")).upper() in valid_pool
-        ]
-    )
-
-    # Source coverage counts for hybrid confidence
-    ev_list = state.get("observed_evidence", [])
-    retrieved_sources = {
-        "logs": sum(1 for e in ev_list if e["evidence_type"].endswith("_log")),
-        "context": sum(1 for e in ev_list if e["evidence_type"] in ("user_context", "asset_context", "historical_alert")),
-        "threat_intel": sum(1 for e in ev_list if e["evidence_type"] in ("ioc_reputation", "mitre_rag", "cve_rag")),
+def node_synthesize(state: InvState) -> Dict[str, Any]:
+    run = get_run(state)
+    run.emit("agent_start", {"agent": "orchestrator", "phase": "synthesis"})
+    reviews = state.get("critic_reviews") or []
+    payload = {
+        "alert": alert_brief(state["alert"]),
+        "hypotheses": (state.get("plan") or {}).get("hypotheses", []),
+        "findings": findings_digest(state.get("completed") or []),
+        "critic_review": ({k: reviews[-1].get(k) for k in ("assessment", "issues", "benign_explanation", "leaning")}
+                          if reviews else None),
+        "prompt_injection_flags": [{k: f.get(k) for k in ("record_id", "field", "excerpt")} for f in run.ctx.guard_flags][:6],
+        "evidence_ledger": ledger_digest(run, cited_ids(state.get("completed") or []), 50),
     }
-
-    arch_mode = state.get("architecture_mode", "multi_agent")
-    confidence_score, confidence_breakdown = compute_hybrid_confidence(
-        llm_confidence=float(synth.get("llm_confidence", 0.8)),
-        retrieved_sources=retrieved_sources,
-        citation_audit=citation_audit,
-        critic_review=state.get("critic_review") if state.get("enable_critic", True) else None,
-        architecture_mode=arch_mode,
-    )
-
-    evidence_quality_score, quality_audit = compute_evidence_quality(
-        citation_audit=citation_audit,
-        timeline=state.get("timeline", []),
-        observed_evidence=ev_list,
-        recommended_actions=recommended_actions,
-        executive_summary=executive_summary,
-    )
-
-    requires_hitl, hitl_reasons = evaluate_hitl_requirement(
-        verdict=verdict,
-        severity=severity,
-        confidence_score=confidence_score,
-        critic_review=state.get("critic_review") if state.get("enable_critic", True) else None,
-        citation_audit=citation_audit,
-    )
-
-    verification_audit = {
-        **citation_audit,
-        **quality_audit,
-        "retrieved_sources": retrieved_sources,
-    }
-
-    dur_ms = int((time.perf_counter() - t0) * 1000)
-    trace_upd = _add_trace(
-        state,
-        agent_name="Orchestrator Agent",
-        action_type="synthesize",
-        summary=(
-            f"Finalized report: Verdict={verdict.upper()}, Severity={severity.upper()}, "
-            f"Confidence={confidence_score:.0%}, HITL={'REQUIRED' if requires_hitl else 'Not Required'}."
-        ),
-        tool_output_preview={
-            "verdict": verdict,
-            "severity": severity,
-            "confidence_score": confidence_score,
-            "evidence_quality_score": evidence_quality_score,
-            "requires_human_approval": requires_hitl,
-            "critic_adjustment_gate": (gated_review or {}).get("adjustment_gate"),
-        },
-        evidence_ids=citation_audit["verified_citations"],
-        duration_ms=dur_ms,
-    )
-
-    return {
-        "verdict": verdict,
-        "severity": severity,
-        "confidence_score": confidence_score,
-        "confidence_breakdown": confidence_breakdown,
-        "evidence_quality_score": evidence_quality_score,
-        "requires_human_approval": requires_hitl,
-        "approval_reasons": hitl_reasons,
-        "executive_summary": executive_summary,
-        "mitre_techniques": mitre_techniques,
-        "cve_references": cve_references,
-        "recommended_actions": recommended_actions,
-        "verification_audit": verification_audit,
-        **(
-            {"critic_review": {**(state.get("critic_review") or {}), "adjustment_gate": gated_review.get("adjustment_gate")}}
-            if isinstance(gated_review, dict) and gated_review.get("adjustment_gate")
-            else {}
-        ),
-        **trace_upd,
-    }
+    with agent_scope("orchestrator"):
+        report = structured(_model(state, "orchestrator"), prompts.SYNTHESIS, _j(payload, 16000), Report, max_tokens=3000)
+    run.emit("agent_finish", {"agent": "orchestrator", "phase": "synthesis", "summary": report.executive_summary})
+    return {"raw_report": report.model_dump()}
 
 
-def _route_after_critic(state: InvestigationState) -> str:
-    if state.get("needs_reinvestigation"):
-        return "reinvestigate"
-    return "orchestrator_synthesize"
+def node_single_agent(state: InvState) -> Dict[str, Any]:
+    run = get_run(state)
+    run.emit("agent_start", {"agent": "single_agent", "objective": "Investigate the alert end to end."})
+    report, stats = run_tool_agent(agent="single_agent", spec=_model(state, "orchestrator"), system=prompts.SINGLE_AGENT,
+                                   task=alert_brief(state["alert"]), tools=ALL_TOOLS, finish_schema=Report,
+                                   finish_name="submit_report", max_steps=settings.max_specialist_steps * 2,
+                                   emit=run.emit)
+    run.emit("agent_finish", {"agent": "single_agent", "summary": report.executive_summary, "stats": stats})
+    return {"raw_report": report.model_dump(), "completed": [{"agent": "single_agent", "objective": "end-to-end",
+                                                             "source": "plan", "findings": {}, "stats": stats}]}
 
 
-def build_sentinel_graph():
-    """Compile the SentinelAI 5-agent LangGraph StateGraph."""
-    builder = StateGraph(InvestigationState)
-
-    builder.add_node("orchestrator_plan", orchestrator_plan_node)
-    builder.add_node("log_analyst", log_analyst_node)
-    builder.add_node("context_agent", context_agent_node)
-    builder.add_node("threat_intel", threat_intel_node)
-    builder.add_node("critic_agent", critic_agent_node)
-    builder.add_node("reinvestigate", reinvestigate_node)
-    builder.add_node("orchestrator_synthesize", orchestrator_synthesize_node)
-
-    builder.add_edge(START, "orchestrator_plan")
-    builder.add_edge("orchestrator_plan", "log_analyst")
-    builder.add_edge("log_analyst", "context_agent")
-    builder.add_edge("context_agent", "threat_intel")
-    builder.add_edge("threat_intel", "critic_agent")
-    builder.add_conditional_edges(
-        "critic_agent",
-        _route_after_critic,
-        {
-            "reinvestigate": "reinvestigate",
-            "orchestrator_synthesize": "orchestrator_synthesize",
-        },
-    )
-    builder.add_edge("reinvestigate", "critic_agent")
-    builder.add_edge("orchestrator_synthesize", END)
-
-    return builder.compile()
+def node_single_prompt(state: InvState) -> Dict[str, Any]:
+    run = get_run(state)
+    run.emit("agent_start", {"agent": "single_prompt"})
+    with agent_scope("single_prompt"):
+        report = structured(_model(state, "orchestrator"), prompts.SINGLE_PROMPT, alert_brief(state["alert"]), Report)
+    run.emit("agent_finish", {"agent": "single_prompt", "summary": report.executive_summary})
+    return {"raw_report": report.model_dump()}
 
 
-_compiled_graph = None
+def node_finalize(state: InvState) -> Dict[str, Any]:
+    run = get_run(state)
+    reviews = state.get("critic_reviews") or []
+    final = finalise_report(state["raw_report"], run.ctx.ledger, reviews[-1] if reviews else None, run.ctx.guard_flags)
+    run.emit("report", final)
+    return {"report": final}
 
 
-def get_sentinel_graph():
-    global _compiled_graph
-    if _compiled_graph is None:
-        _compiled_graph = build_sentinel_graph()
-    return _compiled_graph
+def node_human_review(state: InvState) -> Dict[str, Any]:
+    report = state["report"]
+    if not report["hitl"]["required"]:
+        return {"decision": {"decision": "not_required", "notes": "Policy did not require analyst approval."}}
+    if not state.get("interactive"):
+        return {"decision": {"decision": "not_requested", "notes": "Batch/evaluation run: approval not requested."}}
+    get_run(state).emit("awaiting_approval", {"reasons": report["hitl"]["reasons"]})
+    decision = interrupt({
+        "type": "analyst_approval",
+        "investigation_id": state["investigation_id"],
+        "verdict": report["verdict"],
+        "severity": report["severity"],
+        "confidence": report["confidence"],
+        "reasons": report["hitl"]["reasons"],
+        "actions": report["recommended_actions"],
+    })
+    return {"decision": decision if isinstance(decision, dict) else {"decision": str(decision)}}
 
 
-def run_multi_agent_investigation(
-    investigation_id: str,
-    alert_dict: Dict[str, Any],
-    enable_critic: bool = True,
-    event_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
-) -> InvestigationState:
-    """Execute the complete LangGraph multi-agent workflow (with or without Critic ablation)."""
-    graph = get_sentinel_graph()
-    initial_state: InvestigationState = {
-        "investigation_id": investigation_id,
-        "alert": alert_dict,
-        "architecture_mode": "multi_agent" if enable_critic else "multi_agent_no_critic",
-        "enable_critic": enable_critic,
-        "max_critic_loops": settings.max_critic_loops,
-        "observed_evidence": [],
-        "retrieved_evidence_ids": [],
-        "timeline": [],
-        "observed_iocs": {},
-        "traces": [],
-        "tool_calls_count": 0,
-        "step_counter": 0,
-        "reinvestigation_round": 0,
-        "needs_reinvestigation": False,
-        "reinvestigation_requests": [],
-        "event_callback": event_callback,
-    }
-    return graph.invoke(initial_state)
+def node_respond(state: InvState) -> Dict[str, Any]:
+    run = get_run(state)
+    decision = state.get("decision") or {}
+    kind = decision.get("decision", "not_required")
+    report = json.loads(json.dumps(state["report"]))
+    approved = set(decision.get("approved_actions") or [])
+    for i, a in enumerate(report["recommended_actions"]):
+        if not a.get("requires_approval"):
+            a["status"] = "simulated_executed"
+        elif kind == "approve" and (not approved or i in approved):
+            a["status"] = "approved_simulated"
+        elif kind in ("approve", "reject"):
+            a["status"] = "rejected"
+        else:
+            a["status"] = "pending_approval"
+    report["analyst_decision"] = decision
+    if decision.get("verdict_override"):
+        report["analyst_verdict"] = decision["verdict_override"]
+    run.emit("response", {"decision": kind, "actions": [{"action": a["action"], "status": a["status"]}
+                                                        for a in report["recommended_actions"]]})
+    return {"report": report, "status": "completed"}
+
+
+# ---------------------------------------------------------------------------
+# Graph construction
+# ---------------------------------------------------------------------------
+
+def _tail(g: StateGraph, first: str) -> None:
+    g.add_node("finalize", node_finalize)
+    g.add_node("human_review", node_human_review)
+    g.add_node("respond", node_respond)
+    g.add_edge(first, "finalize")
+    g.add_edge("finalize", "human_review")
+    g.add_edge("human_review", "respond")
+    g.add_edge("respond", END)
+
+
+def build_graph(pipeline: str, checkpointer: Any = None):
+    if pipeline not in PIPELINES:
+        raise ValueError(f"Unknown pipeline {pipeline}")
+    g = StateGraph(InvState)
+    if pipeline == "single_prompt":
+        g.add_node("single_prompt", node_single_prompt)
+        g.add_edge(START, "single_prompt")
+        _tail(g, "single_prompt")
+    elif pipeline == "single_agent":
+        g.add_node("single_agent", node_single_agent)
+        g.add_edge(START, "single_agent")
+        _tail(g, "single_agent")
+    else:
+        g.add_node("plan", node_plan)
+        g.add_node("supervisor", node_supervisor)
+        for role in SPECIALISTS:
+            g.add_node(role, _specialist_node(role))
+            g.add_edge(role, "supervisor")
+        g.add_node("synthesize", node_synthesize)
+        g.add_edge(START, "plan")
+        g.add_edge("plan", "supervisor")
+        targets = {r: r for r in SPECIALISTS}
+        targets["synthesize"] = "synthesize"
+        if pipeline == "multi_agent":
+            g.add_node("critic", node_critic)
+            targets["critic"] = "critic"
+            g.add_conditional_edges("critic", lambda s: s["next"], {"supervisor": "supervisor", "synthesize": "synthesize"})
+        g.add_conditional_edges("supervisor", lambda s: s["next"], targets)
+        _tail(g, "synthesize")
+    return g.compile(checkpointer=checkpointer)
+
+
+_checkpointer = None
+_cp_lock = threading.Lock()
+
+
+def get_checkpointer():
+    global _checkpointer
+    with _cp_lock:
+        if _checkpointer is None:
+            from langgraph.checkpoint.sqlite import SqliteSaver
+
+            conn = sqlite3.connect(settings.resolved_checkpoint_db, check_same_thread=False)
+            _checkpointer = SqliteSaver(conn)
+        return _checkpointer
+
+
+_graphs: Dict[tuple, Any] = {}
+
+
+def get_graph(pipeline: str, interactive: bool):
+    key = (pipeline, interactive)
+    if key not in _graphs:
+        _graphs[key] = build_graph(pipeline, get_checkpointer() if interactive else None)
+    return _graphs[key]
+
+
+def graph_mermaid(pipeline: str = "multi_agent") -> str:
+    return build_graph(pipeline).get_graph().draw_mermaid()

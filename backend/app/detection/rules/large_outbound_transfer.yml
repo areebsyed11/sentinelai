@@ -1,0 +1,24 @@
+title: Large Outbound Transfer to External Destination
+id: 869017cb-af4d-5596-b7ee-31a414f42978
+description: More than 50 MB sent to an external destination that is not the sanctioned backup provider.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  category: network_connection
+detection:
+  selection:
+    bytes_out|gte: 50000000
+    dst_zone: external
+  filter_sanctioned_backup:
+    domain: backup.offsite-vault.net
+  condition: selection and not filter_sanctioned_backup
+level: medium
+tags:
+  - attack.exfiltration
+  - attack.t1048
+falsepositives:
+  - Backups and data pipelines to new or undocumented destinations
+x-sentinel:
+  category: data_exfiltration
+  summary: "{bytes_out_mb} MB sent from {host} to {dst_ip} {domain}"

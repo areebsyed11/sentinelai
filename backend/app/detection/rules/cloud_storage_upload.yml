@@ -1,0 +1,26 @@
+title: Upload to Unsanctioned Cloud Storage
+id: 051082b3-cfcd-56a3-a100-d66827bf6057
+description: More than 10 MB uploaded to a consumer file-sharing service.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  category: proxy
+detection:
+  selection:
+    domain|endswith:
+      - mega.nz
+      - transfer.sh
+      - dropbox.com
+      - dropboxusercontent.com
+      - drive.google.com
+      - wetransfer.com
+    bytes_out|gte: 10000000
+  condition: selection
+level: medium
+tags:
+  - attack.exfiltration
+  - attack.t1567.002
+x-sentinel:
+  category: data_exfiltration
+  summary: "{bytes_out_mb} MB uploaded to {domain} by {user} on {host}"

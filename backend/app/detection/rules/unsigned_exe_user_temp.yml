@@ -1,0 +1,24 @@
+title: Unsigned Executable Started from Temp or Public Folder
+id: e6c4129b-4f20-5899-aab7-c09634f3ce2e
+description: An unsigned binary was executed from a temporary or public directory.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    process_signed: false
+    process_path|contains:
+      - '\AppData\Local\Temp\'
+      - '\Users\Public\'
+      - '\Windows\Temp\'
+  condition: selection
+level: medium
+tags:
+  - attack.execution
+  - attack.t1204.002
+x-sentinel:
+  category: suspicious_powershell
+  summary: "Unsigned {process} executed on {host} by {user}"

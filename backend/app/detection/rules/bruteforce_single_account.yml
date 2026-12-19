@@ -1,0 +1,26 @@
+title: Brute Force Against a Single Account
+id: bd1c12cc-d329-5cdc-a360-2d5d41d0908b
+description: Ten or more failed logons for the same account from the same source address within 15 minutes.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+correlation:
+  type: event_count
+  rules:
+    - failed_logon
+  group-by:
+    - src_ip
+    - user
+  timespan: 15m
+  condition:
+    gte: 10
+level: high
+tags:
+  - attack.credential_access
+  - attack.t1110
+falsepositives:
+  - Users who forgot or recently changed their password
+  - Authorised vulnerability scanners running credential checks
+x-sentinel:
+  category: brute_force
+  summary: "{count} failed logons for {user} from {src_ip} within {window}"

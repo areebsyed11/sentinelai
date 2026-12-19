@@ -1,0 +1,32 @@
+title: Mailbox Rule Forwards or Hides Messages
+id: f2c65d98-9a51-5b9d-a2c2-710ef5046799
+description: New or modified inbox rule that forwards mail externally or moves it to a rarely viewed folder.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: m365
+  category: cloud_audit
+detection:
+  selection:
+    event_action:
+      - New-InboxRule
+      - Set-InboxRule
+  selection_forward:
+    forward_to|contains: '@'
+  selection_hide:
+    move_to_folder:
+      - RSS Feeds
+      - RSS Subscriptions
+      - Conversation History
+      - Archive
+  condition: selection and (selection_forward or selection_hide)
+level: high
+tags:
+  - attack.collection
+  - attack.t1114.003
+  - attack.defense_evasion
+  - attack.t1564.008
+x-sentinel:
+  category: suspicious_login
+  summary: "Inbox rule created for {user} from {src_ip}"

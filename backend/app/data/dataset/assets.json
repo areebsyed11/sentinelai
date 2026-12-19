@@ -1,0 +1,432 @@
+[
+ {
+  "asset_id": "AST-201",
+  "hostname": "WKS-FIN-02",
+  "ip": "10.20.10.22",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "high",
+  "owner": "sarah.chen",
+  "department": "Finance",
+  "tags": [],
+  "known_cves": [],
+  "notes": "Accesses finance shares on FS-01 and the ERP portal."
+ },
+ {
+  "asset_id": "AST-202",
+  "hostname": "WKS-EXEC-01",
+  "ip": "10.20.10.5",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "critical",
+  "owner": "david.miller",
+  "department": "Executive",
+  "tags": [
+   "vip"
+  ],
+  "known_cves": [
+   "CVE-2023-38831"
+  ],
+  "notes": "CFO laptop. WinRAR 6.21 still installed (patch ticket open)."
+ },
+ {
+  "asset_id": "AST-203",
+  "hostname": "WKS-DEV-14",
+  "ip": "10.20.10.14",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "medium",
+  "owner": "priya.patel",
+  "department": "Engineering",
+  "tags": [
+   "developer"
+  ],
+  "known_cves": [],
+  "notes": "Replaced on 2026-12-01 (HD-7790); new device id DEV-7F21."
+ },
+ {
+  "asset_id": "AST-204",
+  "hostname": "WKS-SLS-09",
+  "ip": "10.20.10.9",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "low",
+  "owner": "omar.farooq",
+  "department": "Sales",
+  "tags": [],
+  "known_cves": [],
+  "notes": ""
+ },
+ {
+  "asset_id": "AST-205",
+  "hostname": "WKS-HR-05",
+  "ip": "10.20.10.15",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "high",
+  "owner": "emily.brooks",
+  "department": "HR",
+  "tags": [],
+  "known_cves": [],
+  "notes": "Only workstation authorised to use the hr_admin account."
+ },
+ {
+  "asset_id": "AST-206",
+  "hostname": "WKS-MKT-08",
+  "ip": "10.20.10.8",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "low",
+  "owner": "marcus.reed",
+  "department": "Marketing",
+  "tags": [],
+  "known_cves": [],
+  "notes": ""
+ },
+ {
+  "asset_id": "AST-207",
+  "hostname": "WKS-SUP-03",
+  "ip": "10.20.10.3",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "medium",
+  "owner": "nina.kapoor",
+  "department": "IT",
+  "tags": [
+   "helpdesk"
+  ],
+  "known_cves": [],
+  "notes": ""
+ },
+ {
+  "asset_id": "AST-208",
+  "hostname": "WKS-IT-02",
+  "ip": "10.20.10.2",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "high",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [],
+  "known_cves": [],
+  "notes": ""
+ },
+ {
+  "asset_id": "AST-209",
+  "hostname": "WKS-EXEC-04",
+  "ip": "10.20.10.4",
+  "type": "workstation",
+  "os": "macOS 15",
+  "criticality": "high",
+  "owner": "rachel.kim",
+  "department": "Sales",
+  "tags": [
+   "vip",
+   "always_on_vpn"
+  ],
+  "known_cves": [],
+  "notes": "Managed MacBook, device id DEV-3A90. Always-on VPN egress: Chicago HQ (203.0.113.10)."
+ },
+ {
+  "asset_id": "AST-210",
+  "hostname": "WKS-SEC-01",
+  "ip": "10.20.10.10",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "high",
+  "owner": "james.okafor",
+  "department": "Security",
+  "tags": [],
+  "known_cves": [],
+  "notes": ""
+ },
+ {
+  "asset_id": "AST-211",
+  "hostname": "WKS-DATA-03",
+  "ip": "10.20.10.33",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "medium",
+  "owner": "li.wei",
+  "department": "Engineering",
+  "tags": [
+   "developer"
+  ],
+  "known_cves": [],
+  "notes": "Pushes analytics extracts to s3://halcyon-analytics-prod (company-owned)."
+ },
+ {
+  "asset_id": "AST-212",
+  "hostname": "WKS-LGL-02",
+  "ip": "10.20.10.42",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "high",
+  "owner": "hannah.schmidt",
+  "department": "Legal",
+  "tags": [],
+  "known_cves": [],
+  "notes": ""
+ },
+ {
+  "asset_id": "AST-213",
+  "hostname": "WKS-SLS-11",
+  "ip": "10.20.10.11",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "low",
+  "owner": "tom.becker",
+  "department": "Sales",
+  "tags": [],
+  "known_cves": [],
+  "notes": "Holds CRM exports for the Dallas territory."
+ },
+ {
+  "asset_id": "AST-214",
+  "hostname": "WKS-FIN-07",
+  "ip": "10.20.10.27",
+  "type": "workstation",
+  "os": "Windows 11",
+  "criticality": "high",
+  "owner": "mia.santos",
+  "department": "Finance",
+  "tags": [],
+  "known_cves": [],
+  "notes": ""
+ },
+ {
+  "asset_id": "AST-215",
+  "hostname": "WKS-LAB-01",
+  "ip": "10.20.60.21",
+  "type": "workstation",
+  "os": "Windows 10",
+  "criticality": "low",
+  "owner": "james.okafor",
+  "department": "Security",
+  "tags": [
+   "lab",
+   "pentest_scope"
+  ],
+  "known_cves": [],
+  "notes": "Isolated lab host; in scope for engagement RT-2026-12."
+ },
+ {
+  "asset_id": "AST-301",
+  "hostname": "DC-01",
+  "ip": "10.20.1.10",
+  "type": "domain_controller",
+  "os": "Windows Server 2022",
+  "criticality": "critical",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [
+   "tier0"
+  ],
+  "known_cves": [],
+  "notes": ""
+ },
+ {
+  "asset_id": "AST-302",
+  "hostname": "APP-HR-01",
+  "ip": "10.20.1.21",
+  "type": "server",
+  "os": "Windows Server 2019",
+  "criticality": "critical",
+  "owner": "emily.brooks",
+  "department": "HR",
+  "tags": [
+   "pii",
+   "payroll"
+  ],
+  "known_cves": [],
+  "notes": "HR and payroll application. Holds employee PII and bank details."
+ },
+ {
+  "asset_id": "AST-303",
+  "hostname": "DB-FIN-01",
+  "ip": "10.20.1.31",
+  "type": "database",
+  "os": "Windows Server 2019",
+  "criticality": "critical",
+  "owner": "alex.torres",
+  "department": "Finance",
+  "tags": [
+   "financial_data"
+  ],
+  "known_cves": [],
+  "notes": "Finance SQL Server. Backups are taken by BKP-01 only."
+ },
+ {
+  "asset_id": "AST-304",
+  "hostname": "FS-01",
+  "ip": "10.20.1.40",
+  "type": "file_server",
+  "os": "Windows Server 2022",
+  "criticality": "high",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [
+   "finance_share",
+   "legal_share"
+  ],
+  "known_cves": [],
+  "notes": "Hosts \\\\FS-01\\finance and \\\\FS-01\\legal shares."
+ },
+ {
+  "asset_id": "AST-305",
+  "hostname": "SRV-WEB-01",
+  "ip": "10.20.2.11",
+  "type": "server",
+  "os": "Ubuntu 22.04",
+  "criticality": "high",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [
+   "dmz"
+  ],
+  "known_cves": [],
+  "notes": "Public marketing website."
+ },
+ {
+  "asset_id": "AST-306",
+  "hostname": "SRV-WEB-02",
+  "ip": "10.20.2.12",
+  "type": "server",
+  "os": "Windows Server 2016 (IIS)",
+  "criticality": "critical",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [
+   "dmz",
+   "internet_facing"
+  ],
+  "known_cves": [
+   "CVE-2019-18935"
+  ],
+  "notes": "Customer shipment portal (ASP.NET, Telerik UI 2019.3). Patch overdue."
+ },
+ {
+  "asset_id": "AST-307",
+  "hostname": "EXCH-01",
+  "ip": "10.20.2.20",
+  "type": "server",
+  "os": "Windows Server 2016",
+  "criticality": "critical",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [
+   "dmz",
+   "internet_facing",
+   "email"
+  ],
+  "known_cves": [
+   "CVE-2021-26855"
+  ],
+  "notes": "Legacy on-prem Exchange (hybrid). Scheduled for decommission; patching lagging."
+ },
+ {
+  "asset_id": "AST-308",
+  "hostname": "SRV-APP-04",
+  "ip": "10.20.1.50",
+  "type": "server",
+  "os": "Windows Server 2022",
+  "criticality": "medium",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [
+   "wsus"
+  ],
+  "known_cves": [],
+  "notes": "WSUS / patch-compliance server. Runs signed compliance scripts during change windows."
+ },
+ {
+  "asset_id": "AST-309",
+  "hostname": "SCCM-01",
+  "ip": "10.20.1.51",
+  "type": "server",
+  "os": "Windows Server 2022",
+  "criticality": "high",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [
+   "software_distribution"
+  ],
+  "known_cves": [],
+  "notes": "Configuration Manager; deploys signed packages via ccmexec.exe on endpoints."
+ },
+ {
+  "asset_id": "AST-310",
+  "hostname": "BKP-01",
+  "ip": "10.20.1.60",
+  "type": "server",
+  "os": "Windows Server 2022",
+  "criticality": "high",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [
+   "backup"
+  ],
+  "known_cves": [],
+  "notes": "Nightly offsite backups to backup.offsite-vault.net (203.0.113.70). Migration to a new provider tracked in CHG-4131."
+ },
+ {
+  "asset_id": "AST-311",
+  "hostname": "SCANNER-SEC-01",
+  "ip": "10.20.50.10",
+  "type": "server",
+  "os": "Ubuntu 22.04",
+  "criticality": "medium",
+  "owner": "james.okafor",
+  "department": "Security",
+  "tags": [
+   "authorized_scanner"
+  ],
+  "known_cves": [],
+  "notes": "Authorised vulnerability scanner. Weekly scan Sundays 04:00-06:00 UTC (CHG-4102)."
+ },
+ {
+  "asset_id": "AST-312",
+  "hostname": "JUMP-01",
+  "ip": "10.20.1.70",
+  "type": "server",
+  "os": "Windows Server 2022",
+  "criticality": "high",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [
+   "admin_jump_host"
+  ],
+  "known_cves": [],
+  "notes": "The only approved source of administrative RDP sessions to servers."
+ },
+ {
+  "asset_id": "AST-313",
+  "hostname": "VPN-GW-01",
+  "ip": "10.20.0.5",
+  "type": "network_appliance",
+  "os": "VPN concentrator",
+  "criticality": "critical",
+  "owner": "alex.torres",
+  "department": "IT",
+  "tags": [
+   "perimeter"
+  ],
+  "known_cves": [],
+  "notes": "Remote-access VPN. Public address 203.0.113.10. Client pool 10.20.99.0/24."
+ },
+ {
+  "asset_id": "AST-314",
+  "hostname": "PT-KALI-01",
+  "ip": "10.20.60.5",
+  "type": "workstation",
+  "os": "Kali Linux",
+  "criticality": "low",
+  "owner": "pentest_ext",
+  "department": "Security",
+  "tags": [
+   "pentest"
+  ],
+  "known_cves": [],
+  "notes": "Penetration-test appliance, connected only for RT-2026-12."
+ }
+]

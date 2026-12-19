@@ -1,0 +1,29 @@
+title: Suspicious Service Installation
+id: d7fecb48-9366-55f1-ba12-fe9db2a8fe6e
+description: New service that is PsExec or runs a shell, PowerShell or a binary from a temporary or admin-share path.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: windows
+  category: service_install
+detection:
+  selection_psexec:
+    service_name: PSEXESVC
+  selection_cmd:
+    image_path|contains:
+      - 'cmd.exe /c'
+      - '%COMSPEC%'
+      - powershell
+      - '\Temp\'
+      - 'ADMIN$'
+  condition: 1 of selection_*
+level: high
+tags:
+  - attack.execution
+  - attack.t1569.002
+  - attack.lateral_movement
+  - attack.t1021.002
+x-sentinel:
+  category: lateral_movement
+  summary: "Service {service_name} installed on {host} by {user}"

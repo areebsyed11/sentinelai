@@ -1,0 +1,23 @@
+title: Web Server Worker Process Spawns Shell
+id: 5258d4f3-7f37-5655-8f5b-bfae6bf1b960
+description: IIS worker process (w3wp.exe) launching cmd or PowerShell, a strong web-shell indicator.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    parent_process|endswith: w3wp.exe
+    process|endswith:
+      - cmd.exe
+      - powershell.exe
+  condition: selection
+level: critical
+tags:
+  - attack.persistence
+  - attack.t1505.003
+x-sentinel:
+  category: web_compromise
+  summary: "w3wp.exe spawned {process} on {host}: {command_line_short}"

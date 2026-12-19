@@ -1,0 +1,19 @@
+title: Failed Logon (building block)
+id: 6dbfe473-ad32-51de-af7f-c2f77475b3db
+name: failed_logon
+description: Failed authentication on Windows hosts, the VPN or Entra ID. Feeds the brute-force and spray correlations and never alerts on its own.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  category: authentication
+detection:
+  selection:
+    outcome: failure
+    event_action:
+      - logon-failed
+      - sign-in
+  condition: selection
+level: informational
+tags:
+  - attack.credential_access

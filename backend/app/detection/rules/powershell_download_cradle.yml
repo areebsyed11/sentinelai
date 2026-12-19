@@ -1,0 +1,30 @@
+title: PowerShell Download Cradle (command line)
+id: fb59edfe-b61d-5a43-b162-f0d28745b0f0
+description: PowerShell command line that downloads content from the network.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    process|endswith: powershell.exe
+    command_line|contains:
+      - DownloadString
+      - DownloadFile
+      - Invoke-WebRequest
+      - 'iwr '
+      - Net.WebClient
+      - Start-BitsTransfer
+  condition: selection
+level: high
+tags:
+  - attack.command_and_control
+  - attack.t1105
+  - attack.t1059.001
+falsepositives:
+  - Administrators and developers downloading tools
+x-sentinel:
+  category: suspicious_powershell
+  summary: "PowerShell download on {host} ({user}): {command_line_short}"

@@ -1,0 +1,240 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------------------------
+   Design tokens. Warm neutrals, one accent (chartreuse), severity and chart colours as roles.
+   Dark is the default; light is a separately tuned set, not an inversion.
+   --------------------------------------------------------------------------------------------- */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0d0c0a;
+  --surface: #171613;
+  --raised: #1f1d19;
+  --sunken: #0a0908;
+  --line: #2a2824;
+  --line-strong: #3b3832;
+  --ink: #ece9e2;
+  --ink-2: #a39f95;
+  --ink-3: #6f6b62;
+  --accent: #c6f432;
+  --accent-rgb: 198 244 50;
+  --accent-soft: rgba(198, 244, 50, 0.1);
+  --primary-bg: #c6f432;
+  --primary-ink: #0d0c0a;
+  --sev-critical: #ff4d4f;
+  --sev-critical-rgb: 255 77 79;
+  --sev-high: #ff8a3d;
+  --sev-high-rgb: 255 138 61;
+  --sev-medium: #f2c94c;
+  --sev-medium-rgb: 242 201 76;
+  --sev-low: #7d8ea8;
+  --sev-low-rgb: 125 142 168;
+  --ok: #4cc38a;
+  --ok-rgb: 76 195 138;
+  --bad: #ff5c5e;
+  --bad-rgb: 255 92 94;
+  --warn: #f2c94c;
+  --warn-rgb: 242 201 76;
+  /* chart roles (validated categorical order, dark steps) */
+  --grid: #26241f;
+  --axis: #45413a;
+  --s1: #338ced;
+  --s2: #e76624;
+  --s3: #00a888;
+  --s4: #d28e05;
+  --s5: #e24d8b;
+  --s6: #0aac23;
+  --scrim: rgba(5, 5, 4, 0.6);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f3f1eb;
+  --surface: #ffffff;
+  --raised: #f7f5f0;
+  --sunken: #efece5;
+  --line: #e4e0d6;
+  --line-strong: #cfcabd;
+  --ink: #1a1915;
+  --ink-2: #5d594f;
+  --ink-3: #8c877c;
+  --accent: #5a7a00;
+  --accent-rgb: 90 122 0;
+  --accent-soft: rgba(118, 160, 0, 0.12);
+  --primary-bg: #1a1915;
+  --primary-ink: #ffffff;
+  --sev-critical: #dc3c3d;
+  --sev-critical-rgb: 220 60 61;
+  --sev-high: #e5641a;
+  --sev-high-rgb: 229 100 26;
+  --sev-medium: #c99700;
+  --sev-medium-rgb: 201 151 0;
+  --sev-low: #6b7a90;
+  --sev-low-rgb: 107 122 144;
+  --ok: #138a4f;
+  --ok-rgb: 19 138 79;
+  --bad: #d42f31;
+  --bad-rgb: 212 47 49;
+  --warn: #b98a00;
+  --warn-rgb: 185 138 0;
+  --grid: #ece9e2;
+  --axis: #c9c4b8;
+  --s1: #257de0;
+  --s2: #f47230;
+  --s3: #00b894;
+  --s4: #f2a600;
+  --s5: #ee7fac;
+  --s6: #008a17;
+  --scrim: rgba(30, 28, 24, 0.35);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  font-size: 13.5px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+@layer components {
+  /* Small uppercase mono label used for section headings and field names. */
+  .eyebrow {
+    @apply font-mono text-2xs uppercase text-ink-3;
+    letter-spacing: 0.08em;
+  }
+  .panel {
+    @apply rounded-lg border border-line bg-surface;
+  }
+  .hairline {
+    @apply border-line;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .id {
+    @apply font-mono text-xs text-ink-2;
+  }
+  .input {
+    @apply h-8 w-full rounded-md border border-line bg-raised px-2.5 text-sm text-ink placeholder:text-ink-3 outline-none transition-colors;
+  }
+  .input:focus {
+    border-color: var(--line-strong);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .table-head th {
+    @apply eyebrow h-8 border-b border-line px-3 text-left font-normal;
+  }
+  .row {
+    @apply border-b border-line transition-colors;
+  }
+  .row:hover {
+    background: var(--raised);
+  }
+  .row[data-active='true'] {
+    background: var(--raised);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .prose-report p + p {
+    margin-top: 0.6rem;
+  }
+  .code {
+    @apply rounded-md border border-line bg-sunken p-3 font-mono text-xs text-ink-2;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+}
+
+/* Command palette (cmdk) */
+[cmdk-root] {
+  @apply w-full;
+}
+[cmdk-input] {
+  @apply h-12 w-full border-b border-line bg-transparent px-4 text-base text-ink outline-none placeholder:text-ink-3;
+}
+[cmdk-list] {
+  @apply max-h-[min(60vh,440px)] overflow-y-auto p-1.5;
+}
+[cmdk-group-heading] {
+  @apply eyebrow px-2.5 pb-1 pt-2.5;
+}
+[cmdk-item] {
+  @apply flex h-9 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm text-ink-2;
+}
+[cmdk-item][data-selected='true'] {
+  background: var(--raised);
+  color: var(--ink);
+}
+[cmdk-empty] {
+  @apply px-4 py-8 text-center text-sm text-ink-3;
+}
+
+/* Live activity: a calm pulse, disabled for reduced motion. */
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 var(--accent-soft);
+  }
+  70% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.live-dot {
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+@keyframes dash {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+.flow {
+  stroke-dasharray: 4 4;
+  animation: dash 0.9s linear infinite;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.enter {
+  animation: fade-in 0.18s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot,
+  .flow,
+  .enter {
+    animation: none;
+  }
+}

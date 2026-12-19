@@ -1,208 +1,183 @@
-"""SQLAlchemy ORM models for alerts, investigations, agent traces, approvals, and evaluations."""
+"""Database tables."""
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.types import TypeDecorator
+from sqlalchemy.orm import Mapped, mapped_column
 
-from app.database import Base
+from app.db import Base
 
 
-def utc_now() -> datetime:
+class UTCDateTime(TypeDecorator):
+    """Timezone-aware UTC datetimes on every backend.
+
+    SQLite does not store offsets, so values would come back naive and be serialised without one
+    (browsers then read them as local time). Store UTC, and always return aware UTC values.
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: Optional[datetime], dialect: Any) -> Optional[datetime]:
+        if value is not None and value.tzinfo is not None:
+            value = value.astimezone(timezone.utc)
+        return value
+
+    def process_result_value(self, value: Optional[datetime], dialect: Any) -> Optional[datetime]:
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value
+
+
+def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
 class Alert(Base):
     __tablename__ = "alerts"
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    scenario_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    category: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    source_system: Mapped[str] = mapped_column(String(128), nullable=False)
-    initial_severity: Mapped[str] = mapped_column(String(32), nullable=False, default="medium")
-    description: Mapped[str] = mapped_column(Text, nullable=False)
-    timestamp: Mapped[str] = mapped_column(String(64), nullable=False)
-
-    # Entities associated with the alert (used by agents as starting leads)
-    affected_user: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
-    affected_host: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
-    source_ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
-    destination_ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
-    indicators: Mapped[List[str]] = mapped_column(JSON, default=list)
-    raw_alert_payload: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-
-    # Optional ground truth (only populated for benchmark scenarios; NEVER shown to agents!)
-    is_benchmark_scenario: Mapped[bool] = mapped_column(Boolean, default=False)
-    expected_verdict: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
-    expected_severity: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
-    expected_mitre_ids: Mapped[List[str]] = mapped_column(JSON, default=list)
-    expected_evidence_ids: Mapped[List[str]] = mapped_column(JSON, default=list)
-
-    status: Mapped[str] = mapped_column(String(32), default="open", index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-
-    investigations: Mapped[List["Investigation"]] = relationship(
-        back_populates="alert", cascade="all, delete-orphan"
-    )
+    id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    severity: Mapped[str] = mapped_column(String(16), index=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="new", index=True)
+    first_seen: Mapped[str] = mapped_column(String(32), index=True)
+    last_seen: Mapped[str] = mapped_column(String(32))
+    entities: Mapped[dict] = mapped_column(JSON, default=dict)
+    detections: Mapped[list] = mapped_column(JSON, default=list)
+    event_ids: Mapped[list] = mapped_column(JSON, default=list)
+    attack_ids: Mapped[list] = mapped_column(JSON, default=list)
+    scenario_id: Mapped[Optional[str]] = mapped_column(String(24), nullable=True, index=True)  # hidden label
+    latest_investigation_id: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    analyst_verdict: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Investigation(Base):
     __tablename__ = "investigations"
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    alert_id: Mapped[str] = mapped_column(String(64), ForeignKey("alerts.id"), index=True)
-    architecture_mode: Mapped[str] = mapped_column(
-        String(64), default="multi_agent", index=True
-    )  # multi_agent | multi_agent_no_critic | single_agent | single_prompt
-    llm_provider: Mapped[str] = mapped_column(String(64), default="groq")
-    llm_model: Mapped[str] = mapped_column(String(128), default="llama-3.3-70b-versatile")
-    status: Mapped[str] = mapped_column(
-        String(32), default="running", index=True
-    )  # running | awaiting_approval | completed | failed
-
-    # Final classification & scores
-    verdict: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
-    severity: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
-    confidence_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    confidence_breakdown: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    evidence_quality_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-
-    # Human-in-the-loop tracking
-    requires_human_approval: Mapped[bool] = mapped_column(Boolean, default=False)
-    approval_reasons: Mapped[List[str]] = mapped_column(JSON, default=list)
-    approval_status: Mapped[str] = mapped_column(
-        String(32), default="not_required"
-    )  # not_required | pending | approved | modified | rejected
-
-    # Structured investigation outputs (clearly separating Observed Evidence from AI Reasoning)
-    executive_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    investigation_plan: Mapped[List[str]] = mapped_column(JSON, default=list)
-    timeline: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list)
-    observed_evidence: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list)
-    mitre_techniques: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list)
-    cve_references: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list)
-    agent_findings: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    critic_review: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    recommended_actions: Mapped[List[Dict[str, Any]]] = mapped_column(JSON, default=list)
-    verification_audit: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-
-    # Telemetry
-    tool_calls_count: Mapped[int] = mapped_column(Integer, default=0)
-    critic_loops_used: Mapped[int] = mapped_column(Integer, default=0)
-    duration_seconds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-
-    alert: Mapped["Alert"] = relationship(back_populates="investigations")
-    traces: Mapped[List["AgentTrace"]] = relationship(
-        back_populates="investigation", cascade="all, delete-orphan", order_by="AgentTrace.step_order"
-    )
-    approvals: Mapped[List["HumanApproval"]] = relationship(
-        back_populates="investigation", cascade="all, delete-orphan"
-    )
-
-
-class AgentTrace(Base):
-    __tablename__ = "agent_traces"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    investigation_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("investigations.id"), index=True
-    )
-    step_order: Mapped[int] = mapped_column(Integer, nullable=False)
-    agent_name: Mapped[str] = mapped_column(String(64), nullable=False)
-    action_type: Mapped[str] = mapped_column(
-        String(64), nullable=False
-    )  # plan | tool_call | analysis | critique | reinvestigate | synthesize
-    summary: Mapped[str] = mapped_column(Text, nullable=False)
-    tool_name: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
-    tool_input: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
-    tool_output_preview: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
-    evidence_ids: Mapped[List[str]] = mapped_column(JSON, default=list)
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    alert_id: Mapped[str] = mapped_column(ForeignKey("alerts.id"), index=True)
+    pipeline: Mapped[str] = mapped_column(String(32), index=True)
+    interactive: Mapped[bool] = mapped_column(Boolean, default=True)
+    models: Mapped[dict] = mapped_column(JSON, default=dict)
+    primary_model: Mapped[str] = mapped_column(String(120), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
+    verdict: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    severity: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    hitl_required: Mapped[bool] = mapped_column(Boolean, default=False)
+    report: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    raw_report: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    plan: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    findings: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    critic_reviews: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    route_log: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    ledger: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    usage: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    tool_calls: Mapped[int] = mapped_column(Integer, default=0)
+    llm_calls: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    guardrails: Mapped[str] = mapped_column(String(16), default="full")
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    experiment_id: Mapped[Optional[str]] = mapped_column(String(24), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime(), nullable=True)
 
-    investigation: Mapped["Investigation"] = relationship(back_populates="traces")
 
-
-class HumanApproval(Base):
-    __tablename__ = "human_approvals"
-
+class InvestigationEvent(Base):
+    __tablename__ = "investigation_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    investigation_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("investigations.id"), index=True
-    )
-    reviewer_name: Mapped[str] = mapped_column(String(128), nullable=False)
-    decision: Mapped[str] = mapped_column(String(32), nullable=False)  # approved | modified | rejected
-    override_verdict: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
-    override_severity: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
-    approved_actions: Mapped[List[str]] = mapped_column(JSON, default=list)
-    notes: Mapped[str] = mapped_column(Text, default="")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    investigation_id: Mapped[str] = mapped_column(ForeignKey("investigations.id"), index=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    ts_ms: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(32))
+    agent: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
 
-    investigation: Mapped["Investigation"] = relationship(back_populates="approvals")
+    __table_args__ = (Index("ix_events_inv_seq", "investigation_id", "seq"),)
 
 
-class EvaluationRun(Base):
-    __tablename__ = "evaluation_runs"
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
-    status: Mapped[str] = mapped_column(String(32), default="running")  # running | completed | failed
-    llm_provider: Mapped[str] = mapped_column(String(64), nullable=False)
-    llm_model: Mapped[str] = mapped_column(String(128), nullable=False)
-    configurations: Mapped[List[str]] = mapped_column(JSON, default=list)
-    scenario_ids: Mapped[List[str]] = mapped_column(JSON, default=list)
+class Experiment(Base):
+    __tablename__ = "experiments"
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    spec: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
     total_cases: Mapped[int] = mapped_column(Integer, default=0)
-    completed_cases: Mapped[int] = mapped_column(Integer, default=0)
-    summary_metrics: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
-    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
-    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-
-    case_results: Mapped[List["EvaluationCaseResult"]] = relationship(
-        back_populates="evaluation_run", cascade="all, delete-orphan"
-    )
+    done_cases: Mapped[int] = mapped_column(Integer, default=0)
+    failed_cases: Mapped[int] = mapped_column(Integer, default=0)
+    summary: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    started_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime(), nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime(), nullable=True)
 
 
-class EvaluationCaseResult(Base):
-    __tablename__ = "evaluation_case_results"
-
+class ExperimentCase(Base):
+    __tablename__ = "experiment_cases"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    evaluation_run_id: Mapped[str] = mapped_column(
-        String(64), ForeignKey("evaluation_runs.id"), index=True
-    )
-    scenario_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    alert_id: Mapped[str] = mapped_column(String(64), nullable=False)
-    category: Mapped[str] = mapped_column(String(64), nullable=False)
-    configuration: Mapped[str] = mapped_column(String(64), nullable=False)
+    experiment_id: Mapped[str] = mapped_column(ForeignKey("experiments.id"), index=True)
+    scenario_id: Mapped[str] = mapped_column(String(24), index=True)
+    alert_id: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str] = mapped_column(String(120), index=True)
+    pipeline: Mapped[str] = mapped_column(String(32), index=True)
+    guardrails: Mapped[str] = mapped_column(String(16), default="full")
+    repeat: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    investigation_id: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    metrics: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime(), nullable=True)
 
-    expected_verdict: Mapped[str] = mapped_column(String(32), nullable=False)
-    predicted_verdict: Mapped[str] = mapped_column(String(32), nullable=False)
-    expected_severity: Mapped[str] = mapped_column(String(32), nullable=False)
-    predicted_severity: Mapped[str] = mapped_column(String(32), nullable=False)
 
-    verdict_correct: Mapped[bool] = mapped_column(Boolean, default=False)
-    is_false_positive: Mapped[bool] = mapped_column(Boolean, default=False)
-    severity_exact_match: Mapped[bool] = mapped_column(Boolean, default=False)
-    severity_within_one: Mapped[bool] = mapped_column(Boolean, default=False)
+class JudgeScore(Base):
+    __tablename__ = "judge_scores"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    investigation_id: Mapped[str] = mapped_column(ForeignKey("investigations.id"), index=True)
+    judge: Mapped[str] = mapped_column(String(120))  # model spec or "human:<name>"
+    scores: Mapped[dict] = mapped_column(JSON, default=dict)
+    overall: Mapped[float] = mapped_column(Float)
+    rationale: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
-    confidence_score: Mapped[float] = mapped_column(Float, default=0.0)
-    evidence_quality_score: Mapped[float] = mapped_column(Float, default=0.0)
-    hallucinated_citations: Mapped[int] = mapped_column(Integer, default=0)
-    missed_indicators: Mapped[int] = mapped_column(Integer, default=0)
-    unnecessary_escalation: Mapped[bool] = mapped_column(Boolean, default=False)
-    tool_calls_count: Mapped[int] = mapped_column(Integer, default=0)
-    duration_seconds: Mapped[float] = mapped_column(Float, default=0.0)
 
-    error_tags: Mapped[List[str]] = mapped_column(JSON, default=list)
-    investigation_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
-    details: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
+class StudySession(Base):
+    __tablename__ = "study_sessions"
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    participant: Mapped[str] = mapped_column(String(80))
+    experience: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
-    evaluation_run: Mapped["EvaluationRun"] = relationship(back_populates="case_results")
+
+class StudyTrial(Base):
+    __tablename__ = "study_trials"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("study_sessions.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    alert_id: Mapped[str] = mapped_column(String(16))
+    scenario_id: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    condition: Mapped[str] = mapped_column(String(16))  # with_ai | without_ai
+    investigation_id: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    verdict: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    severity: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    confidence: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime(), nullable=True)
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime(), nullable=True)
+    duration_s: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    correct: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+
+
+def as_dict(obj: Any, exclude: tuple = ()) -> dict:
+    out = {}
+    for col in obj.__table__.columns:
+        if col.name in exclude:
+            continue
+        v = getattr(obj, col.name)
+        out[col.name] = v.isoformat() if isinstance(v, datetime) else v
+    return out

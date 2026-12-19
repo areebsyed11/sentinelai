@@ -1,0 +1,26 @@
+title: PowerShell Script Block Downloads Content
+id: 6c246c7f-2999-552f-8c13-2bf5a3fda571
+description: PowerShell script-block log (4104) shows web download functions.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: windows
+  category: ps_script
+detection:
+  selection:
+    script_block|contains:
+      - DownloadString
+      - DownloadFile
+      - Invoke-WebRequest
+      - Net.WebClient
+      - 'iwr '
+  condition: selection
+level: high
+tags:
+  - attack.execution
+  - attack.t1059.001
+  - attack.t1105
+x-sentinel:
+  category: suspicious_powershell
+  summary: "Script block with download functions on {host} ({user})"

@@ -1,0 +1,25 @@
+title: Successful Legacy-Protocol Mailbox Sign-in
+id: 4f83534b-41b9-5278-95ac-2db22e1e9772
+description: Successful Entra ID sign-in using IMAP, POP3 or SMTP AUTH, which bypasses MFA.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: azure
+  category: cloud_identity
+detection:
+  selection:
+    event_action: sign-in
+    outcome: success
+    client_app:
+      - IMAP4
+      - POP3
+      - SMTP
+  condition: selection
+level: medium
+tags:
+  - attack.collection
+  - attack.t1114.002
+x-sentinel:
+  category: suspicious_login
+  summary: "{client_app} sign-in for {user} from {src_ip} ({src_geo})"

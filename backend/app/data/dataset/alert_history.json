@@ -1,0 +1,95 @@
+[
+ {
+  "history_id": "HIST-01",
+  "date": "2026-11-29",
+  "title": "Port sweep and failed logons from SCANNER-SEC-01",
+  "users": [
+   "svc_scanner"
+  ],
+  "hosts": [
+   "SCANNER-SEC-01",
+   "SRV-WEB-01"
+  ],
+  "ips": [
+   "10.20.50.10"
+  ],
+  "resolution": "false_positive",
+  "notes": "Weekly scan under CHG-4102."
+ },
+ {
+  "history_id": "HIST-02",
+  "date": "2026-11-22",
+  "title": "Port sweep and failed logons from SCANNER-SEC-01",
+  "users": [
+   "svc_scanner"
+  ],
+  "hosts": [
+   "SCANNER-SEC-01",
+   "APP-HR-01"
+  ],
+  "ips": [
+   "10.20.50.10"
+  ],
+  "resolution": "false_positive",
+  "notes": "Weekly scan under CHG-4102."
+ },
+ {
+  "history_id": "HIST-03",
+  "date": "2026-11-01",
+  "title": "Encoded PowerShell on SRV-APP-04",
+  "users": [
+   "SYSTEM"
+  ],
+  "hosts": [
+   "SRV-APP-04"
+  ],
+  "ips": [],
+  "resolution": "false_positive",
+  "notes": "Signed monthly patch-compliance script (CHG-4117 recurring)."
+ },
+ {
+  "history_id": "HIST-04",
+  "date": "2026-11-10",
+  "title": "Impossible travel London -> Chicago for rachel.kim",
+  "users": [
+   "rachel.kim"
+  ],
+  "hosts": [
+   "WKS-EXEC-04"
+  ],
+  "ips": [
+   "203.0.113.10",
+   "203.0.113.40"
+  ],
+  "resolution": "false_positive",
+  "notes": "Always-on VPN egresses via Chicago HQ; same managed device and MFA."
+ },
+ {
+  "history_id": "HIST-05",
+  "date": "2026-10-14",
+  "title": "Phishing link click blocked for omar.farooq",
+  "users": [
+   "omar.farooq"
+  ],
+  "hosts": [
+   "WKS-SLS-09"
+  ],
+  "ips": [],
+  "resolution": "suspicious",
+  "notes": "Click blocked by proxy; password reset as precaution. User completed phishing training."
+ },
+ {
+  "history_id": "HIST-06",
+  "date": "2026-09-03",
+  "title": "Large upload from WKS-DATA-03 to S3",
+  "users": [
+   "li.wei"
+  ],
+  "hosts": [
+   "WKS-DATA-03"
+  ],
+  "ips": [],
+  "resolution": "false_positive",
+  "notes": "Company bucket halcyon-analytics-prod; documented pipeline."
+ }
+]

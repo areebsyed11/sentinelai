@@ -1,0 +1,14 @@
+name: Cross-model comparison (test split)
+description: >
+  The full multi-agent pipeline on models from different vendors, sizes and deployment modes (hosted open-weight,
+  hosted proprietary, local on-device). Each provider runs in its own worker at its own rate limit. Remove models
+  you have not configured.
+split: test
+models:
+  - groq:openai/gpt-oss-20b
+  - groq:openai/gpt-oss-120b
+  - groq:qwen/qwen3.8-27b
+  - gemini:gemini-2.5-flash-lite
+  - ollama:qwen2.5:7b
+pipelines: [multi_agent]
+repeats: 1

@@ -1,0 +1,10 @@
+name: Architecture ablation (test split)
+description: >
+  Same model, four architectures: one prompt with no tools, a single ReAct agent with every tool, the
+  supervisor/specialist team without the critic, and the full team with the critic. Answers whether planning,
+  specialisation and reflection improve verdict accuracy, evidence grounding and robustness, and at what cost.
+split: test
+models: [groq:openai/gpt-oss-20b]
+pipelines: [single_prompt, single_agent, multi_agent_no_critic, multi_agent]
+guardrails: full
+repeats: 1

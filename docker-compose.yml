@@ -1,0 +1,40 @@
+# SentinelAI with Docker Compose
+#
+#   docker compose up --build                     dashboard + API on http://localhost:8000
+#   docker compose --profile local up --build     ... plus a local Ollama server for offline models
+#
+# With the local profile, pull models once into the Ollama container:
+#   docker compose exec ollama ollama pull qwen2.5:3b
+#   docker compose exec ollama ollama pull llama3.2:3b
+#
+# Provider keys are read from backend/.env (copy backend/.env.example first).
+
+services:
+  sentinelai:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: backend/.env
+        required: false
+    environment:
+      # Defaults to the "ollama" container from the local profile. To use Ollama installed on the
+      # host instead: OLLAMA_BASE_URL=http://host.docker.internal:11434 docker compose up
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      CORS_ORIGINS: http://localhost:8000,http://127.0.0.1:8000
+    volumes:
+      - sentinel-storage:/app/backend/storage
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  sentinel-storage:
+  ollama-models:

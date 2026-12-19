@@ -1,0 +1,413 @@
+[
+ {
+  "user_id": "USR-101",
+  "username": "sarah.chen",
+  "full_name": "Sarah Chen",
+  "department": "Finance",
+  "title": "Senior Financial Analyst",
+  "account_type": "human",
+  "privilege": "standard",
+  "home_city": "New York, US",
+  "home_ip": "192.0.2.11",
+  "office": "new_york",
+  "work_hours_utc": [
+   13,
+   22
+  ],
+  "hosts": [
+   "WKS-FIN-02"
+  ],
+  "mfa": true,
+  "manager": "david.miller",
+  "notes": "Handles quarterly revenue and vendor payment files. Works from the New York office or home."
+ },
+ {
+  "user_id": "USR-102",
+  "username": "david.miller",
+  "full_name": "David Miller",
+  "department": "Executive",
+  "title": "Chief Financial Officer",
+  "account_type": "human",
+  "privilege": "executive",
+  "home_city": "New York, US",
+  "home_ip": "192.0.2.12",
+  "office": "new_york",
+  "work_hours_utc": [
+   12,
+   23
+  ],
+  "hosts": [
+   "WKS-EXEC-01"
+  ],
+  "mfa": true,
+  "manager": null,
+  "notes": "VIP. Approves wire transfers above $50k. Frequent domestic travel (Boston, Washington)."
+ },
+ {
+  "user_id": "USR-103",
+  "username": "priya.patel",
+  "full_name": "Priya Patel",
+  "department": "Engineering",
+  "title": "Backend Software Engineer",
+  "account_type": "human",
+  "privilege": "developer",
+  "home_city": "Austin, US",
+  "home_ip": "192.0.2.13",
+  "office": null,
+  "work_hours_utc": [
+   14,
+   24
+  ],
+  "hosts": [
+   "WKS-DEV-14"
+  ],
+  "mfa": true,
+  "manager": "li.wei",
+  "notes": "Fully remote. Uses VS Code, Node.js and .NET tooling; pulls packages from npm and NuGet."
+ },
+ {
+  "user_id": "USR-104",
+  "username": "omar.farooq",
+  "full_name": "Omar Farooq",
+  "department": "Sales",
+  "title": "Account Executive",
+  "account_type": "human",
+  "privilege": "standard",
+  "home_city": "Dallas, US",
+  "home_ip": "192.0.2.14",
+  "office": null,
+  "work_hours_utc": [
+   14,
+   23
+  ],
+  "hosts": [
+   "WKS-SLS-09"
+  ],
+  "mfa": true,
+  "manager": "rachel.kim",
+  "notes": "Remote sales; connects through the corporate VPN."
+ },
+ {
+  "user_id": "USR-105",
+  "username": "emily.brooks",
+  "full_name": "Emily Brooks",
+  "department": "HR",
+  "title": "HR Generalist",
+  "account_type": "human",
+  "privilege": "standard",
+  "home_city": "Chicago, US",
+  "home_ip": "192.0.2.15",
+  "office": "chicago_hq",
+  "work_hours_utc": [
+   14,
+   23
+  ],
+  "hosts": [
+   "WKS-HR-05"
+  ],
+  "mfa": true,
+  "manager": null,
+  "notes": "Business owner of the HR/payroll application and of the shared hr_admin account."
+ },
+ {
+  "user_id": "USR-106",
+  "username": "marcus.reed",
+  "full_name": "Marcus Reed",
+  "department": "Marketing",
+  "title": "Content Lead",
+  "account_type": "human",
+  "privilege": "standard",
+  "home_city": "Chicago, US",
+  "home_ip": "192.0.2.16",
+  "office": "chicago_hq",
+  "work_hours_utc": [
+   14,
+   23
+  ],
+  "hosts": [
+   "WKS-MKT-08"
+  ],
+  "mfa": true,
+  "manager": null,
+  "notes": "Hybrid worker."
+ },
+ {
+  "user_id": "USR-107",
+  "username": "nina.kapoor",
+  "full_name": "Nina Kapoor",
+  "department": "IT",
+  "title": "Helpdesk Analyst (Tier 1)",
+  "account_type": "human",
+  "privilege": "helpdesk",
+  "home_city": "Chicago, US",
+  "home_ip": "192.0.2.17",
+  "office": "chicago_hq",
+  "work_hours_utc": [
+   13,
+   22
+  ],
+  "hosts": [
+   "WKS-SUP-03"
+  ],
+  "mfa": true,
+  "manager": "alex.torres",
+  "notes": "Tier-1 helpdesk: password resets and laptop setup. No Active Directory administration duties."
+ },
+ {
+  "user_id": "USR-108",
+  "username": "alex.torres",
+  "full_name": "Alex Torres",
+  "department": "IT",
+  "title": "Systems Administrator",
+  "account_type": "human",
+  "privilege": "domain_admin",
+  "home_city": "Chicago, US",
+  "home_ip": "192.0.2.18",
+  "office": "chicago_hq",
+  "work_hours_utc": [
+   13,
+   23
+  ],
+  "hosts": [
+   "WKS-IT-02",
+   "JUMP-01"
+  ],
+  "mfa": true,
+  "manager": null,
+  "notes": "Domain administrator. Administers servers only from the JUMP-01 admin jump host."
+ },
+ {
+  "user_id": "USR-109",
+  "username": "rachel.kim",
+  "full_name": "Rachel Kim",
+  "department": "Sales",
+  "title": "VP Sales, EMEA",
+  "account_type": "human",
+  "privilege": "executive",
+  "home_city": "London, GB",
+  "home_ip": "192.0.2.19",
+  "office": "london",
+  "work_hours_utc": [
+   8,
+   18
+  ],
+  "hosts": [
+   "WKS-EXEC-04"
+  ],
+  "mfa": true,
+  "manager": null,
+  "notes": "Based in London. Her laptop's always-on VPN egresses through the Chicago HQ gateway."
+ },
+ {
+  "user_id": "USR-110",
+  "username": "james.okafor",
+  "full_name": "James Okafor",
+  "department": "Security",
+  "title": "Security Engineer",
+  "account_type": "human",
+  "privilege": "security_admin",
+  "home_city": "Chicago, US",
+  "home_ip": "192.0.2.20",
+  "office": "chicago_hq",
+  "work_hours_utc": [
+   14,
+   23
+  ],
+  "hosts": [
+   "WKS-SEC-01"
+  ],
+  "mfa": true,
+  "manager": null,
+  "notes": "Owns the vulnerability scanner SCANNER-SEC-01 and coordinates penetration tests."
+ },
+ {
+  "user_id": "USR-111",
+  "username": "li.wei",
+  "full_name": "Li Wei",
+  "department": "Engineering",
+  "title": "Data Engineering Lead",
+  "account_type": "human",
+  "privilege": "developer",
+  "home_city": "Seattle, US",
+  "home_ip": "192.0.2.21",
+  "office": null,
+  "work_hours_utc": [
+   16,
+   25
+  ],
+  "hosts": [
+   "WKS-DATA-03"
+  ],
+  "mfa": true,
+  "manager": null,
+  "notes": "Runs analytics pipelines that push data to the company-owned S3 bucket halcyon-analytics-prod."
+ },
+ {
+  "user_id": "USR-112",
+  "username": "hannah.schmidt",
+  "full_name": "Hannah Schmidt",
+  "department": "Legal",
+  "title": "Corporate Counsel",
+  "account_type": "human",
+  "privilege": "standard",
+  "home_city": "Berlin, DE",
+  "home_ip": "192.0.2.22",
+  "office": null,
+  "work_hours_utc": [
+   7,
+   16
+  ],
+  "hosts": [
+   "WKS-LGL-02"
+  ],
+  "mfa": true,
+  "manager": null,
+  "notes": "Remote, Berlin. Accesses the legal share on FS-01 through the corporate VPN."
+ },
+ {
+  "user_id": "USR-113",
+  "username": "tom.becker",
+  "full_name": "Tom Becker",
+  "department": "Sales",
+  "title": "Sales Representative",
+  "account_type": "human",
+  "privilege": "standard",
+  "home_city": "Dallas, US",
+  "home_ip": "192.0.2.23",
+  "office": null,
+  "work_hours_utc": [
+   14,
+   23
+  ],
+  "hosts": [
+   "WKS-SLS-11"
+  ],
+  "mfa": true,
+  "manager": "rachel.kim",
+  "notes": "Resigned on 2026-11-20 to join a competitor. Last working day 2026-12-04 (HR notice HR-2291)."
+ },
+ {
+  "user_id": "USR-114",
+  "username": "mia.santos",
+  "full_name": "Mia Santos",
+  "department": "Finance",
+  "title": "Accounts Payable Specialist",
+  "account_type": "human",
+  "privilege": "standard",
+  "home_city": "New York, US",
+  "home_ip": "192.0.2.24",
+  "office": "new_york",
+  "work_hours_utc": [
+   13,
+   22
+  ],
+  "hosts": [
+   "WKS-FIN-07"
+  ],
+  "mfa": true,
+  "manager": "sarah.chen",
+  "notes": "Maintains vendor bank details and processes supplier payments."
+ },
+ {
+  "user_id": "USR-115",
+  "username": "hr_admin",
+  "full_name": "HR Application Admin (shared)",
+  "department": "HR",
+  "title": "Shared admin account for APP-HR-01",
+  "account_type": "shared_admin",
+  "privilege": "application_admin",
+  "home_city": null,
+  "home_ip": null,
+  "office": null,
+  "work_hours_utc": [
+   14,
+   23
+  ],
+  "hosts": [
+   "APP-HR-01"
+  ],
+  "mfa": false,
+  "manager": "emily.brooks",
+  "notes": "Legacy shared account; MFA exemption pending removal. Should only log on from WKS-HR-05."
+ },
+ {
+  "user_id": "USR-116",
+  "username": "svc_backup",
+  "full_name": "Backup service account",
+  "department": "IT",
+  "title": "Service account (Veeam-style backup agent)",
+  "account_type": "service",
+  "privilege": "backup_operator",
+  "home_city": null,
+  "home_ip": null,
+  "office": null,
+  "work_hours_utc": null,
+  "hosts": [
+   "BKP-01"
+  ],
+  "mfa": false,
+  "manager": "alex.torres",
+  "notes": "Non-interactive service account. Interactive or RDP logons are prohibited by policy SEC-POL-7."
+ },
+ {
+  "user_id": "USR-117",
+  "username": "svc_sql",
+  "full_name": "SQL Server service account",
+  "department": "IT",
+  "title": "Service account (SQL Server)",
+  "account_type": "service",
+  "privilege": "service",
+  "home_city": null,
+  "home_ip": null,
+  "office": null,
+  "work_hours_utc": null,
+  "hosts": [
+   "DB-FIN-01",
+   "APP-HR-01"
+  ],
+  "mfa": false,
+  "manager": "alex.torres",
+  "notes": "Non-interactive service account. Interactive or RDP logons are prohibited by policy SEC-POL-7."
+ },
+ {
+  "user_id": "USR-118",
+  "username": "svc_scanner",
+  "full_name": "Vulnerability scanner account",
+  "department": "Security",
+  "title": "Service account (authenticated vulnerability scans)",
+  "account_type": "service",
+  "privilege": "service",
+  "home_city": null,
+  "home_ip": null,
+  "office": null,
+  "work_hours_utc": null,
+  "hosts": [
+   "SCANNER-SEC-01"
+  ],
+  "mfa": false,
+  "manager": "james.okafor",
+  "notes": "Used only by SCANNER-SEC-01 during approved scan windows; failed default-credential checks are expected."
+ },
+ {
+  "user_id": "USR-119",
+  "username": "pentest_ext",
+  "full_name": "External penetration tester (Redline Assurance)",
+  "department": "Security",
+  "title": "Contractor account",
+  "account_type": "contractor",
+  "privilege": "standard",
+  "home_city": null,
+  "home_ip": null,
+  "office": null,
+  "work_hours_utc": [
+   13,
+   23
+  ],
+  "hosts": [
+   "PT-KALI-01"
+  ],
+  "mfa": true,
+  "manager": "james.okafor",
+  "notes": "Enabled only for engagement RT-2026-12 (CHG-4125), 2026-12-02 to 2026-12-03."
+ }
+]

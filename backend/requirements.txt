@@ -1,23 +1,33 @@
+# API
 fastapi>=0.111.0
-uvicorn>=0.24.0
+uvicorn[standard]>=0.24.0
+sse-starlette>=2.0.0
 sqlalchemy>=2.0.0
 pydantic>=2.7.0
 pydantic-settings>=2.1.0
 python-dotenv>=1.0.0
-sse-starlette>=2.0.0
+pyyaml>=6.0
+httpx>=0.26.0
+
+# Agents (LangGraph + model providers)
 langgraph>=1.0.0
+langgraph-checkpoint-sqlite>=2.0.0
 langchain>=1.0.0
 langchain-core>=1.0.0
-langchain-community>=0.4.0
 langchain-groq>=1.0.0
-langchain-openai>=1.0.0
 langchain-google-genai>=4.0.0
 langchain-ollama>=1.0.0
+langchain-openai>=1.0.0
+langchain-anthropic>=1.0.0
+
+# Retrieval
 chromadb>=1.0.0
 sentence-transformers>=5.0.0
 scikit-learn>=1.5.0
 numpy>=1.26.0
-pandas>=2.2.0
-httpx>=0.26.0
+
+# Evaluation statistics
+scipy>=1.11.0
+
+# Tests
 pytest>=8.0.0
-pytest-asyncio>=0.23.0

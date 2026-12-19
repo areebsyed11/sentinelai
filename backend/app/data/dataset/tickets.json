@@ -1,0 +1,179 @@
+[
+ {
+  "ticket_id": "CHG-4102",
+  "type": "change",
+  "title": "Weekly authenticated vulnerability scan",
+  "requester": "james.okafor",
+  "approver": "alex.torres",
+  "status": "approved",
+  "recurring": "weekly (Sunday)",
+  "window_start": "2026-12-06T04:00:00Z",
+  "window_end": "2026-12-06T06:00:00Z",
+  "assets": [
+   "SCANNER-SEC-01",
+   "SRV-WEB-01",
+   "SRV-WEB-02",
+   "APP-HR-01",
+   "DB-FIN-01",
+   "FS-01"
+  ],
+  "description": "SCANNER-SEC-01 (10.20.50.10) runs port discovery and default-credential checks with svc_scanner. Failed logons and port sweeps from the scanner are expected during the window."
+ },
+ {
+  "ticket_id": "CHG-4129",
+  "type": "change",
+  "title": "Emergency scan for newly disclosed web server CVE",
+  "requester": "james.okafor",
+  "approver": "alex.torres",
+  "status": "approved",
+  "recurring": null,
+  "window_start": "2026-12-02T15:00:00Z",
+  "window_end": "2026-12-02T17:00:00Z",
+  "assets": [
+   "SCANNER-SEC-01",
+   "SRV-WEB-01",
+   "SRV-WEB-02",
+   "EXCH-01"
+  ],
+  "description": "Ad-hoc authenticated scan of DMZ servers by SCANNER-SEC-01 with svc_scanner."
+ },
+ {
+  "ticket_id": "CHG-4117",
+  "type": "change",
+  "title": "Monthly patch-compliance inventory",
+  "requester": "alex.torres",
+  "approver": "james.okafor",
+  "status": "approved",
+  "recurring": "monthly",
+  "window_start": "2026-12-01T02:00:00Z",
+  "window_end": "2026-12-01T04:00:00Z",
+  "assets": [
+   "SRV-APP-04"
+  ],
+  "description": "Signed PowerShell inventory script (CN=Halcyon Freight IT Code Signing) launched by the SCCM agent; the script is passed as an encoded command and exports Get-HotFix output to the compliance share."
+ },
+ {
+  "ticket_id": "CHG-4140",
+  "type": "change",
+  "title": "Teams client update deployment (Finance ring)",
+  "requester": "alex.torres",
+  "approver": "james.okafor",
+  "status": "approved",
+  "recurring": null,
+  "window_start": "2026-12-04T15:00:00Z",
+  "window_end": "2026-12-04T18:00:00Z",
+  "assets": [
+   "SCCM-01",
+   "WKS-FIN-02",
+   "WKS-FIN-07"
+  ],
+  "description": "SCCM deploys a signed PowerShell installer wrapper (encoded command) that downloads the package from SCCM-01."
+ },
+ {
+  "ticket_id": "CHG-4125",
+  "type": "change",
+  "title": "Penetration test RT-2026-12 (Redline Assurance)",
+  "requester": "james.okafor",
+  "approver": "david.miller",
+  "status": "approved",
+  "recurring": null,
+  "window_start": "2026-12-02T13:00:00Z",
+  "window_end": "2026-12-03T23:00:00Z",
+  "assets": [
+   "PT-KALI-01",
+   "WKS-LAB-01",
+   "VPN-GW-01"
+  ],
+  "description": "Authorised internal penetration test by pentest_ext from PT-KALI-01 (10.20.60.5). Scope: credential attacks (password spraying against test accounts tst_*), credential dumping on WKS-LAB-01."
+ },
+ {
+  "ticket_id": "CHG-4131",
+  "type": "change",
+  "title": "Migrate offsite backups to Vaultline Cloud",
+  "requester": "alex.torres",
+  "approver": "james.okafor",
+  "status": "approved",
+  "recurring": null,
+  "window_start": "2026-12-03T01:00:00Z",
+  "window_end": "2026-12-03T05:00:00Z",
+  "assets": [
+   "BKP-01"
+  ],
+  "description": "First full backup from BKP-01 (svc_backup) to the new provider endpoint 203.0.113.80 (ingest.vaultline-backup.net). Expect ~40-60 GB outbound."
+ },
+ {
+  "ticket_id": "CHG-4136",
+  "type": "change",
+  "title": "Analytics warehouse backfill to S3",
+  "requester": "li.wei",
+  "approver": "alex.torres",
+  "status": "approved",
+  "recurring": null,
+  "window_start": "2026-12-02T19:00:00Z",
+  "window_end": "2026-12-02T23:00:00Z",
+  "assets": [
+   "WKS-DATA-03"
+  ],
+  "description": "One-off upload of anonymised shipment history (6-9 GB) to the company bucket halcyon-analytics-prod."
+ },
+ {
+  "ticket_id": "HD-7781",
+  "type": "helpdesk",
+  "title": "Password reset - forgotten password after holiday",
+  "requester": "mia.santos",
+  "approver": "nina.kapoor",
+  "status": "resolved",
+  "recurring": null,
+  "window_start": "2026-12-02T14:20:00Z",
+  "window_end": "2026-12-02T14:35:00Z",
+  "assets": [
+   "WKS-FIN-07"
+  ],
+  "description": "User called helpdesk after repeated failed logons at her desk; identity verified by callback, password reset."
+ },
+ {
+  "ticket_id": "HD-7790",
+  "type": "helpdesk",
+  "title": "Laptop replacement (hardware failure)",
+  "requester": "priya.patel",
+  "approver": "nina.kapoor",
+  "status": "resolved",
+  "recurring": null,
+  "window_start": "2026-12-01T13:00:00Z",
+  "window_end": "2026-12-01T15:00:00Z",
+  "assets": [
+   "WKS-DEV-14"
+  ],
+  "description": "Replacement laptop enrolled; new device id DEV-7F21 registered in Intune. Old device DEV-2C11 retired."
+ },
+ {
+  "ticket_id": "HD-7802",
+  "type": "helpdesk",
+  "title": "Printer driver issue on 3rd floor",
+  "requester": "marcus.reed",
+  "approver": "nina.kapoor",
+  "status": "resolved",
+  "recurring": null,
+  "window_start": "2026-12-03T16:00:00Z",
+  "window_end": "2026-12-03T16:30:00Z",
+  "assets": [
+   "WKS-MKT-08"
+  ],
+  "description": "Reinstalled print driver."
+ },
+ {
+  "ticket_id": "HR-2291",
+  "type": "hr_notice",
+  "title": "Resignation - Tom Becker",
+  "requester": "rachel.kim",
+  "approver": "emily.brooks",
+  "status": "active",
+  "recurring": null,
+  "window_start": "2026-11-20T00:00:00Z",
+  "window_end": "2026-12-04T23:59:00Z",
+  "assets": [
+   "WKS-SLS-11"
+  ],
+  "description": "Resigned to join a competitor. Garden-leave not applied; access to be removed after 2026-12-04."
+ }
+]

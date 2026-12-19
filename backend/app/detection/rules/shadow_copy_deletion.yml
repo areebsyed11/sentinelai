@@ -1,0 +1,25 @@
+title: Volume Shadow Copy Deletion
+id: ac2bd830-57e4-533f-a9cb-6fdb0fc30a0d
+description: Deletion of shadow copies, a common ransomware precursor.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection_vss:
+    command_line|contains|all:
+      - vssadmin
+      - delete
+      - shadows
+  selection_wmic:
+    command_line|contains: 'shadowcopy delete'
+  condition: 1 of selection_*
+level: critical
+tags:
+  - attack.impact
+  - attack.t1490
+x-sentinel:
+  category: impact
+  summary: "Shadow copies deleted on {host}"

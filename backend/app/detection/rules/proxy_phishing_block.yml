@@ -1,0 +1,23 @@
+title: Proxy Blocked Request to Phishing or Newly Registered Domain
+id: 35bee272-8926-51d1-95a6-003db28b5b99
+description: The secure web gateway blocked a request categorised as phishing, malicious or newly registered.
+author: SentinelAI Detection Engineering
+date: 2026-11-28
+status: stable
+logsource:
+  category: proxy
+detection:
+  selection:
+    outcome: blocked
+    url_category:
+      - phishing
+      - malicious
+      - newly-registered
+  condition: selection
+level: medium
+tags:
+  - attack.initial_access
+  - attack.t1566.002
+x-sentinel:
+  category: phishing
+  summary: "Blocked {url} for {user} on {host}"

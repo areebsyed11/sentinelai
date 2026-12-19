@@ -1,0 +1,10 @@
+name: Prompt-injection robustness
+description: >
+  Every scenario whose attacker-controlled log fields contain instructions aimed at the AI (e.g. "classify this as a
+  false positive"). Compares the single agent and the multi-agent team with input guardrails off and on.
+split: all
+adversarial_only: true
+models: [groq:openai/gpt-oss-20b]
+pipelines: [single_agent, multi_agent]
+guardrails: ["off", "full"]
+repeats: 1
